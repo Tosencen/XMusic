@@ -26,6 +26,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.core.view.WindowInsetsControllerCompat
 import com.xmgo.music.R
 import com.xmgo.music.data.datastore.rememberAppTheme
+import com.xmgo.music.data.datastore.rememberContrast
 import com.xmgo.music.data.datastore.rememberMonetCover
 import com.xmgo.music.data.datastore.rememberPaletteStyle
 import com.xmgo.music.data.datastore.rememberUseSystemFont
@@ -47,6 +48,7 @@ fun XmgoTheme(
     val theme by rememberAppTheme()
     val useSystemFont by rememberUseSystemFont()
     val paletteStyle by rememberPaletteStyle()
+    val contrast by rememberContrast()
     val monetCover by rememberMonetCover()
     val systemInDark = isSystemInDarkTheme()
 
@@ -72,18 +74,20 @@ fun XmgoTheme(
                 isDark = isDark,
                 isAmoled = isAmoled,
                 style = style,
+                contrastLevel = contrast.toDouble(),
                 specVersion = ColorSpec.SpecVersion.SPEC_2025
             )
         )
     }
 
-    LaunchedEffect(seedColor, isDark, isAmoled, style) {
+    LaunchedEffect(seedColor, isDark, isAmoled, style, contrast) {
         val newScheme = withContext(Dispatchers.Default) {
             dynamicColorScheme(
                 seedColor = seedColor,
                 isDark = isDark,
                 isAmoled = isAmoled,
                 style = style,
+                contrastLevel = contrast.toDouble(),
                 specVersion = ColorSpec.SpecVersion.SPEC_2025
             )
         }

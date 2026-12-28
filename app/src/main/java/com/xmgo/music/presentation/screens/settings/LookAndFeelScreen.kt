@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -25,6 +26,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.xmgo.music.R
 import com.xmgo.music.data.datastore.rememberAppTheme
+import com.xmgo.music.data.datastore.rememberContrast
 import com.xmgo.music.data.datastore.rememberMonetCover
 import com.xmgo.music.data.datastore.rememberPaletteStyle
 import com.xmgo.music.data.datastore.rememberUseSystemFont
@@ -36,11 +38,15 @@ import com.xmgo.music.presentation.screens.settings.components.ThemeItem
 import com.xmgo.music.presentation.screens.settings.components.ThemeSelector
 import com.xmgo.music.presentation.screens.settings.components.warmPalettePreviewColors
 import com.xmgo.music.presentation.shared_components.LazyRowWithScrollButton
+import com.xmgo.music.presentation.shared_components.ToggleChipRow
 import com.xmgo.music.presentation.theme.NunitoFontFamily
 import com.xmgo.music.utils.XmgoPaletteStyle
 import com.xmgo.music.utils.XmgoTheme
 import com.xmgo.music.utils.systemDarkColorScheme
 import com.xmgo.music.utils.systemLightColorScheme
+
+/** 对比度档位（与 myMusic 的 CONTRAST_LEVELS 一致）：0 标准 / 0.5 中 / 1 高。 */
+private val ContrastLevels = listOf(0f, 0.5f, 1f)
 
 @Composable
 fun SettingsLookAndFeel(
@@ -59,6 +65,7 @@ fun SettingsLookAndFeel(
 private fun SettingsLookAndFeelContent() {
     var theme by rememberAppTheme()
     var paletteStyle by rememberPaletteStyle()
+    var contrast by rememberContrast()
     var monetCover by rememberMonetCover()
     var useSystemFont by rememberUseSystemFont()
 
@@ -139,11 +146,12 @@ private fun SettingsLookAndFeelContent() {
     val seedColor = MaterialTheme.colorScheme.primary
     val isDark = XmgoTheme.isDark(theme, systemInDark)
     val isAmoled = XmgoTheme.isAmoled(theme)
-    LaunchedEffect(seedColor, isDark, isAmoled) {
+    LaunchedEffect(seedColor, isDark, isAmoled, contrast) {
         warmPalettePreviewColors(
             seed = seedColor,
             isDark = isDark,
-            isAmoled = isAmoled
+            isAmoled = isAmoled,
+            contrast = contrast
         )
     }
 
@@ -182,6 +190,7 @@ private fun SettingsLookAndFeelContent() {
                         paletteStyle = palette,
                         isDark = isDark,
                         isAmoled = isAmoled,
+                        contrast = contrast,
                         onSelectNewPalette = {
                             paletteStyle = palette
                             monetCover = palette == XmgoPaletteStyle.MONET
@@ -189,6 +198,19 @@ private fun SettingsLookAndFeelContent() {
                     )
                 }
             }
+        }
+
+        SettingsWithTitle(title = R.string.contrast) {
+            // 对比度三档（标准 / 中 / 高），对齐 myMusic 的 CONTRAST_LEVELS：
+            // 档位直接传给 MaterialKolor 的 contrastLevel，越高前景与背景反差越大
+            ToggleChipRow(
+                options = listOf("标准", "中", "高"),
+                selectedIndex = ContrastLevels.indices.minByOrNull {
+                    kotlin.math.abs(ContrastLevels[it] - contrast)
+                } ?: 0,
+                onSelect = { contrast = ContrastLevels[it] },
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)
+            )
         }
 
         SettingsWithTitle(title = R.string.font) {

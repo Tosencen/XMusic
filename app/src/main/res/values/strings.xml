@@ -47,6 +47,7 @@
     <string name="overlay_lyric_trans_source">只看原文</string>
     <string name="overlay_lyric_trans_translation">只看译文</string>
     <string name="palette">配色</string>
+    <string name="contrast">对比度</string>
     <string name="theme">主题</string>
     <string name="font">字体</string>
     <string name="font_default">默认</string>

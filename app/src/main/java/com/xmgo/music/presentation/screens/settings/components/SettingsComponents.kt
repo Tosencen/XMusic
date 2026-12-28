@@ -116,12 +116,14 @@ fun PaletteSelector(
     paletteStyle: String,
     isDark: Boolean,
     isAmoled: Boolean,
+    contrast: Float = 0f,
     onSelectNewPalette: () -> Unit
 ) {
     val previewColors = palettePreviewColors(
         paletteStyle = paletteStyle,
         isDark = isDark,
-        isAmoled = isAmoled
+        isAmoled = isAmoled,
+        contrast = contrast
     )
 
     // XMSLEEP 配色模块风格：无外层卡片，64dp 圆角色块容器 + 内圈 48dp 圆形色带 + 选中打勾
@@ -190,16 +192,18 @@ private fun palettePreviewCacheKey(
     seed: Color,
     isDark: Boolean,
     isAmoled: Boolean,
-    style: String
-): String = "${seed.toArgb()}|$isDark|$isAmoled|$style"
+    style: String,
+    contrast: Float = 0f
+): String = "${seed.toArgb()}|$isDark|$isAmoled|$style|$contrast"
 
 suspend fun warmPalettePreviewColors(
     seed: Color,
     isDark: Boolean,
-    isAmoled: Boolean
+    isAmoled: Boolean,
+    contrast: Float = 0f
 ) {
     val missing = XmgoPaletteStyle.ALL.mapNotNull { style ->
-        val key = palettePreviewCacheKey(seed, isDark, isAmoled, style)
+        val key = palettePreviewCacheKey(seed, isDark, isAmoled, style, contrast)
         if (palettePreviewCache.containsKey(key)) null else (style to key)
     }
     if (missing.isEmpty()) return
@@ -210,6 +214,7 @@ suspend fun warmPalettePreviewColors(
                 isDark = isDark,
                 isAmoled = isAmoled,
                 style = style.toPaletteStyle(),
+                contrastLevel = contrast.toDouble(),
                 specVersion = ColorSpec.SpecVersion.SPEC_2025
             )
             key to listOf(
@@ -229,11 +234,12 @@ suspend fun warmPalettePreviewColors(
 fun palettePreviewColors(
     paletteStyle: String,
     isDark: Boolean,
-    isAmoled: Boolean
+    isAmoled: Boolean,
+    contrast: Float = 0f
 ): List<Color> {
     val seed = MaterialTheme.colorScheme.primary
-    val key = remember(paletteStyle, isDark, isAmoled, seed) {
-        palettePreviewCacheKey(seed, isDark, isAmoled, paletteStyle)
+    val key = remember(paletteStyle, isDark, isAmoled, seed, contrast) {
+        palettePreviewCacheKey(seed, isDark, isAmoled, paletteStyle, contrast)
     }
     palettePreviewVersion.value
     return palettePreviewCache[key] ?: listOf(

@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -20,6 +21,8 @@ val Context.dataStore: DataStore<Preferences> by preferencesDataStore(
 data object PreferencesKeys {
     val THEME = stringPreferencesKey("theme")
     val PALETTE_STYLE = stringPreferencesKey("palette_style")
+    /** 配色对比度：0=标准 0.5=中 1=高（对齐 myMusic 的 CONTRAST_LEVELS） */
+    val CONTRAST = floatPreferencesKey("contrast")
     val USE_SYSTEM_FONT = booleanPreferencesKey("use_system_font")
     val MONET_COVER = booleanPreferencesKey("monet_cover")
     val PRIMARY_SOURCE = stringPreferencesKey("primary_source")
@@ -45,6 +48,11 @@ fun rememberAppTheme() =
 @Composable
 fun rememberPaletteStyle() =
     rememberPreference(key = PreferencesKeys.PALETTE_STYLE, defaultValue = XmgoPaletteStyle.MONET)
+
+/** 配色对比度档位：0 标准 / 0.5 中 / 1 高，传给 MaterialKolor 的 contrastLevel。 */
+@Composable
+fun rememberContrast() =
+    rememberPreference(key = PreferencesKeys.CONTRAST, defaultValue = 0f)
 
 @Composable
 fun rememberUseSystemFont() =
