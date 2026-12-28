@@ -345,7 +345,7 @@ fun Nav() {
         }
 
         if (showMiniPlayer) {
-            // 让开底部导航：有 tab 栏时抬到悬浮胶囊之上（112 + 8dp），
+            // 让开底部导航：有 tab 栏时抬到悬浮胶囊之上（32dp 离底 + 80dp 胶囊 + 4dp 间隙），
             // 无 tab 栏的二级页只抬 80dp（贴底留白）。
             // 这里用 offset 而不是 padding —— padding 在这条链路上不生效（实测内容仍贴在底栏上）。
             val miniPlayerLift = with(LocalDensity.current) {
@@ -363,7 +363,8 @@ fun Nav() {
             ) {
                 MiniPlayer(
                     playerController = playerController,
-                    onOpenPlayer = { showPlayer = true }
+                    onOpenPlayer = { showPlayer = true },
+                    hazeState = hazeState
                 )
             }
         }

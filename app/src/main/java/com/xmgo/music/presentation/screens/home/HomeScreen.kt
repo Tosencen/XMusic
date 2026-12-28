@@ -38,6 +38,8 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilledIconButton
@@ -76,6 +78,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -114,6 +117,14 @@ import androidx.compose.material.icons.rounded.Leaderboard
 
 /** 榜单轮播里最多放几张，其余进「更多榜单」网格（对齐 myMusic 的 CAROUSEL_COUNT）。 */
 private const val CHART_CAROUSEL_COUNT = 5
+
+/**
+ * 榜单区默认展示的条数（NO.1 大卡 + N-1 行）。
+ *
+ * 榜单动辄几十首，默认全量铺开会把下面的「每日推荐」区挤出屏幕；
+ * 只留前 3 条 + 「展开全部」开关，用户想看全榜时自己点开。
+ */
+private const val CHART_PREVIEW_COUNT = 3
 
 /** 榜单来源显示名（榜单由宿主内置直连各平台，与插件音源无关）。 */
 private fun chartSourceName(sourceId: String): String = when (sourceId) {
@@ -471,6 +482,8 @@ private fun HomeContentList(
 ) {
     // 每日推荐 key 预计算：不混入 index，列表头部增删时后续项 key 不变（组合状态可复用）
     val songKeys = remember(content.songs) { stableKeys(content.songs) { it.id } }
+    // 榜单区的展开态（默认折叠，只露前 3 首）。换榜时自动回到折叠态。
+    var chartExpanded by remember(selectedChartId) { mutableStateOf(false) }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
@@ -529,7 +542,14 @@ private fun HomeContentList(
         }
 
         // 2.5) 榜单列表：NO.1 大卡 + 带序号的榜单行（对齐 myMusic 的飙升榜区）
+        // 默认只展示前 3 首（NO.1 大卡 + 2 行），其余折叠，点「展开全部」才铺开 ——
+        // 榜单动辄几十首，全量铺开会把下面的「每日推荐」区挤到屏幕外。
         if (activeChart != null && activeChart.songs.isNotEmpty()) {
+            val visibleSongs = if (chartExpanded) {
+                activeChart.songs
+            } else {
+                activeChart.songs.take(CHART_PREVIEW_COUNT)
+            }
             item(key = "hdr_chart") {
                 SectionHeader(
                     title = activeChart.name,
@@ -549,12 +569,12 @@ private fun HomeContentList(
                 )
             }
             item(key = "chart_no1") {
-                FeaturedRankCard(song = activeChart.songs.first()) {
+                FeaturedRankCard(song = visibleSongs.first()) {
                     onPlayChart(activeChart, 0)
                 }
             }
             itemsIndexed(
-                activeChart.songs.drop(1),
+                visibleSongs.drop(1),
                 key = { _, song -> "chart_${song.id}" }
             ) { index, song ->
                 val mediaId = "${song.sourceId}:${song.rawId}"
@@ -577,6 +597,16 @@ private fun HomeContentList(
                         rank = index + 2,
                         onMoreClick = { onLongPressSong(song) },
                         onClick = { onPlayChart(activeChart, index + 1) }
+                    )
+                }
+            }
+            // 折叠/展开开关：只在榜单超过预览条数时出现
+            if (activeChart.songs.size > CHART_PREVIEW_COUNT) {
+                item(key = "chart_expand") {
+                    ChartExpandRow(
+                        expanded = chartExpanded,
+                        total = activeChart.songs.size,
+                        onToggle = { chartExpanded = !chartExpanded }
                     )
                 }
             }
@@ -902,6 +932,10 @@ private fun ChartCarousel(
  * 「更多榜单」网格里的小卡：Arch 形封面 + 榜单名 + 副标。
  *
  * 对齐 myMusic 的 ChartCardRow（DiscoverCard + MaterialShapes.Arch）。
+ *
+ * 背景用 [chartAccentColors] 生成的**每榜专属渐变**，而不是平台官方榜单封面：
+ * QQ 官方封面（pic_h5）本身就是黑底白字艺术字图，一屏十几张卡大半是深灰色，
+ * 看着像没背景色。myMusic 那边也是给每个榜单一个自己的颜色。
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -909,6 +943,7 @@ private fun MoreChartCard(
     chart: com.xmgo.music.data.charts.Chart,
     onClick: () -> Unit
 ) {
+    val (start, end) = chartAccentColors(chart.id)
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -919,25 +954,28 @@ private fun MoreChartCard(
                 .fillMaxWidth()
                 .aspectRatio(1.12f)
                 .clip(MaterialShapes.Arch.toShape())
-                .background(MaterialTheme.colorScheme.secondaryContainer)
+                .background(Brush.linearGradient(listOf(start, end)))
         ) {
-            if (chart.coverUrl != null) {
-                AsyncImage(
-                    model = chart.coverUrl,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
-            } else {
-                Text(
-                    text = chart.name.trim().firstOrNull()?.toString() ?: "音",
-                    color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.7f),
-                    fontSize = 32.sp,
-                    lineHeight = 32.sp,
-                    fontWeight = FontWeight.Black,
-                    modifier = Modifier.align(Alignment.Center)
-                )
-            }
+            // 榜单名压在封面上（白字 + 阴影保证在浅色渐变上也读得清）
+            Text(
+                text = chart.name,
+                color = Color.White,
+                fontSize = 17.sp,
+                lineHeight = 21.sp,
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                style = TextStyle(
+                    shadow = Shadow(
+                        color = Color.Black.copy(alpha = 0.45f),
+                        offset = Offset(0f, 1f),
+                        blurRadius = 6f
+                    )
+                ),
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .padding(horizontal = 12.dp)
+            )
         }
         Spacer(modifier = Modifier.height(6.dp))
         Text(
@@ -954,6 +992,47 @@ private fun MoreChartCard(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
+    }
+}
+
+/**
+ * 榜单区底部的展开/收起开关。
+ *
+ * 折叠态显示「展开全部 N 首」，展开态显示「收起」；
+ * 中间用一条渐隐分隔线与榜单行区分开。
+ */
+@Composable
+private fun ChartExpandRow(
+    expanded: Boolean,
+    total: Int,
+    onToggle: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 4.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        TextButton(onClick = onToggle) {
+            Text(
+                text = if (expanded) "收起" else "展开全部 $total 首",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary
+            )
+            Icon(
+                imageVector = if (expanded) {
+                    Icons.Rounded.ExpandLess
+                } else {
+                    Icons.Rounded.ExpandMore
+                },
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier
+                    .padding(start = 4.dp)
+                    .size(18.dp)
+            )
+        }
     }
 }
 

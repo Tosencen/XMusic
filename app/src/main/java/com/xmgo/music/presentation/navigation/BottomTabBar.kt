@@ -85,30 +85,32 @@ fun BottomTabBar(
     hazeState: HazeState? = null
 ) {
     val blurEnabled = BlurCapability.isSupported && hazeState != null
-    val navBarShape = if (blurEnabled) {
-        RoundedCornerShape(40.dp)
-    } else {
-        RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
-    }
+    // 形状：上角 12dp（贴近上方 MiniPlayer 的下角，形成"对接"的一体感）、
+    // 下角 28dp（悬浮离底，两端收口）。毛玻璃态与降级态共用同一形状。
+    val navBarShape = RoundedCornerShape(
+        topStart = 12.dp,
+        topEnd = 12.dp,
+        bottomStart = 28.dp,
+        bottomEnd = 28.dp
+    )
     val navBarBackgroundColor = MaterialTheme.colorScheme.surface
 
     Surface(
         modifier = Modifier
             .fillMaxWidth()
+            .windowInsetsPadding(WindowInsets.navigationBars)
+            .padding(horizontal = 22.dp)
+            .padding(bottom = 32.dp)
+            .clip(navBarShape)
             .then(
                 if (blurEnabled) {
-                    Modifier
-                        .windowInsetsPadding(WindowInsets.navigationBars)
-                        .padding(horizontal = 22.dp)
-                        .padding(bottom = 32.dp)
-                        .clip(RoundedCornerShape(40.dp))
-                        .hazeChild(
-                            state = hazeState!!
-                        ) {
-                            blurRadius = 10.dp
-                            noiseFactor = 0.16f
-                            backgroundColor = navBarBackgroundColor
-                        }
+                    Modifier.hazeChild(
+                        state = hazeState!!
+                    ) {
+                        blurRadius = 10.dp
+                        noiseFactor = 0.16f
+                        backgroundColor = navBarBackgroundColor
+                    }
                 } else {
                     Modifier
                 }
@@ -146,14 +148,6 @@ fun BottomTabBar(
             },
             modifier = Modifier
                 .fillMaxWidth()
-                .then(
-                    if (blurEnabled) {
-                        Modifier
-                    } else {
-                        // 贴底形态：导航栏本体延伸到屏幕底部，内容避开系统导航条
-                        Modifier.windowInsetsPadding(WindowInsets.navigationBars)
-                    }
-                )
                 .height(80.dp),
             selectedColor = MaterialTheme.colorScheme.onPrimaryContainer,
             unselectedColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),

@@ -15,6 +15,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -63,6 +64,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -77,6 +79,9 @@ import com.xmgo.music.data.datastore.FavoritesStore
 import com.xmgo.music.data.datastore.toSongOrNull
 import com.xmgo.music.playback.CloudStream
 import com.xmgo.music.playback.PlayerController
+import com.xmgo.music.presentation.navigation.BlurCapability
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeChild
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -93,15 +98,30 @@ import kotlin.math.roundToInt
  * 故由 [LocalBottomOverlayReserve] 下发，而不是各处写死的常量。
  */
 object BottomOverlayReserve {
-    /** 无底部 tab 栏时：仅 MiniPlayer 悬浮，抬 80dp，胶囊高 88dp → 遮挡 168dp。 */
+    /** 无底部 tab 栏时：仅 MiniPlayer 悬浮，抬 80dp，卡身 88dp → 遮挡 168dp。 */
     val NoTabs = 168.dp
 
-    /** 有底部 tab 栏时：悬浮胶囊（112dp）+ MiniPlayer 抬 120dp + 胶囊 88dp → 遮挡 208dp。 */
+    /** 有底部 tab 栏时：抬 122dp + 卡身 88dp → 遮挡 210dp。 */
     val WithTabs = 212.dp
 
     /** MiniPlayer 相对屏幕底部的抬升量。 */
     val MiniPlayerLiftNoTabs = 80.dp
-    val MiniPlayerLiftWithTabs = 120.dp
+
+    /**
+     * 有 tab 栏时的抬升量。
+     *
+     * 几何关系（离屏底的距离，自下往上）：
+     * - 系统导航条 inset
+     * - 32dp 离底留白
+     * - 80dp Tab 胶囊栏 → 其顶边 = inset + 112dp
+     * - 4dp 间隙 ← 本次要求的间距
+     * - MiniPlayer 卡身 76dp
+     *
+     * MiniPlayer 卡身底边 = inset + 抬升量 - 6dp（6dp 是卡身外的下内边距），
+     * 要比 Tab 胶囊栏顶边高 4dp：
+     * 抬升量 = 112 + 4 - 6 = 110dp。
+     */
+    val MiniPlayerLiftWithTabs = 110.dp
 
     /** 回到顶部圆形按钮的底部外边距（要整体抬到 MiniPlayer 之上）。 */
     val ScrollToTopOffsetNoTabs = 196.dp
@@ -135,12 +155,19 @@ val ScrollToTopBottomOffset: androidx.compose.ui.unit.Dp
  * 悬浮胶囊迷你播放模块（仅首页与音乐列表页显示）：
  * 圆角悬浮 + 阴影，整个模块横向即播放进度（已播部分着色 + 底部进度线）。
  * 点击开全屏播放页。
+ *
+ * 外观与底部 Tab 胶囊栏对齐：
+ * - 背景同为**悬浮毛玻璃**（Haze），能力不足时降级为实心 `surfaceContainerHigh`；
+ * - 水平长度与 Tab 胶囊栏一致（左右各留 22dp），两块左右边界对齐；
+ * - 圆角：上角 28dp / 下角 12dp（下角与 Tab 胶囊栏的上角 12dp 形成"对接"）；
+ * - 与 Tab 胶囊栏之间留 4dp 间隙。
  */
 @Composable
 fun MiniPlayer(
     playerController: PlayerController,
     onOpenPlayer: () -> Unit,
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    hazeState: HazeState? = null
 ) {
     val state by playerController.ui.collectAsState()
 
@@ -149,15 +176,56 @@ fun MiniPlayer(
         enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
         exit = slideOutVertically(targetOffsetY = { it }) + fadeOut()
     ) {
-        val shape = RoundedCornerShape(28.dp)
+        val shape = RoundedCornerShape(
+            topStart = 28.dp,
+            topEnd = 28.dp,
+            bottomStart = 12.dp,
+            bottomEnd = 12.dp
+        )
+        val blurEnabled = BlurCapability.isSupported && hazeState != null
         val tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
         val lineColor = MaterialTheme.colorScheme.primary
+        // hazeChild 的样式 lambda 不是 @Composable 上下文，颜色必须在这里先取出来
+        val glassBackgroundColor = MaterialTheme.colorScheme.surface
         Surface(
             shape = shape,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            tonalElevation = 4.dp,
-            shadowElevation = 12.dp,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+            color = if (blurEnabled) {
+                Color.Transparent
+            } else {
+                MaterialTheme.colorScheme.surfaceContainerHigh
+            },
+            tonalElevation = if (blurEnabled) 0.dp else 4.dp,
+            shadowElevation = if (blurEnabled) 0.dp else 12.dp,
+            border = if (blurEnabled) {
+                BorderStroke(
+                    width = 0.5.dp,
+                    brush = Brush.verticalGradient(
+                        colors = listOf(
+                            MaterialTheme.colorScheme.surfaceVariant,
+                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
+                        )
+                    )
+                )
+            } else {
+                null
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 22.dp, vertical = 6.dp)
+                .clip(shape)
+                .then(
+                    if (blurEnabled) {
+                        Modifier.hazeChild(
+                            state = hazeState!!
+                        ) {
+                            blurRadius = 10.dp
+                            noiseFactor = 0.16f
+                            backgroundColor = glassBackgroundColor
+                        }
+                    } else {
+                        Modifier
+                    }
+                )
         ) {
             BoxWithConstraints(
                 modifier = Modifier
