@@ -29,6 +29,7 @@ import com.xmgo.music.data.datastore.rememberAppTheme
 import com.xmgo.music.data.datastore.rememberContrast
 import com.xmgo.music.data.datastore.rememberMonetCover
 import com.xmgo.music.data.datastore.rememberPaletteStyle
+import com.xmgo.music.data.datastore.rememberPlayerPaletteStyle
 import com.xmgo.music.data.datastore.rememberUseSystemFont
 import com.xmgo.music.presentation.screens.settings.components.FontItem
 import com.xmgo.music.presentation.screens.settings.components.FontSelector
@@ -48,6 +49,14 @@ import com.xmgo.music.utils.systemLightColorScheme
 /** 对比度档位（与 myMusic 的 CONTRAST_LEVELS 一致）：0 标准 / 0.5 中 / 1 高。 */
 private val ContrastLevels = listOf(0f, 0.5f, 1f)
 
+/** 播放页可选配色风格（浏览页的 8 种里去掉莫奈/单色这类播放页不合适的）。 */
+private val PlayerPaletteStyles = listOf(
+    XmgoPaletteStyle.VIBRANT,
+    XmgoPaletteStyle.EXPRESSIVE,
+    XmgoPaletteStyle.TONAL_SPOT,
+    XmgoPaletteStyle.FIDELITY
+)
+
 @Composable
 fun SettingsLookAndFeel(
     onNavigateUp: () -> Unit
@@ -65,6 +74,7 @@ fun SettingsLookAndFeel(
 private fun SettingsLookAndFeelContent() {
     var theme by rememberAppTheme()
     var paletteStyle by rememberPaletteStyle()
+    var playerPaletteStyle by rememberPlayerPaletteStyle()
     var contrast by rememberContrast()
     var monetCover by rememberMonetCover()
     var useSystemFont by rememberUseSystemFont()
@@ -195,6 +205,30 @@ private fun SettingsLookAndFeelContent() {
                             paletteStyle = palette
                             monetCover = palette == XmgoPaletteStyle.MONET
                         }
+                    )
+                }
+            }
+        }
+
+        SettingsWithTitle(title = R.string.player_palette) {
+            // 播放页配色与浏览页分开：播放页固定深色，风格默认 Vibrant（鲜明）
+            // （对齐 myMusic 的 playerStyle）
+            FlowRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                maxItemsInEachRow = 4
+            ) {
+                PlayerPaletteStyles.forEach { palette ->
+                    PaletteSelector(
+                        isSelected = palette == playerPaletteStyle,
+                        paletteStyle = palette,
+                        isDark = isDark,
+                        isAmoled = isAmoled,
+                        contrast = contrast,
+                        onSelectNewPalette = { playerPaletteStyle = palette }
                     )
                 }
             }

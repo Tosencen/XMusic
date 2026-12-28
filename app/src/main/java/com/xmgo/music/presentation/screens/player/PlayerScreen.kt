@@ -104,6 +104,7 @@ import com.xmgo.music.lyrics.LyricsRepository
 import com.xmgo.music.playback.PlayerController
 import kotlin.math.roundToInt
 import com.xmgo.music.presentation.shared_components.FluidBackground
+import com.xmgo.music.presentation.theme.PlayerTheme
 import com.xmgo.music.presentation.shared_components.stableKeys
 import com.xmgo.music.utils.XmgoTheme
 import kotlinx.coroutines.delay
@@ -117,6 +118,15 @@ import org.koin.compose.getKoin
 @OptIn(ExperimentalMaterial3Api::class, androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun PlayerScreen(onNavigateUp: () -> Unit) {
+    // 播放页用独立配色：固定深色 + 更鲜明的彩度（对齐 myMusic 的 PlayerTheme）
+    PlayerTheme {
+        PlayerScreenContent(onNavigateUp)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun PlayerScreenContent(onNavigateUp: () -> Unit) {
     val playerController: PlayerController = getKoin().get()
     val lyricsRepository: LyricsRepository = getKoin().get()
     val state by playerController.ui.collectAsState()

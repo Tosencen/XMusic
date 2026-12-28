@@ -48,6 +48,7 @@
     <string name="overlay_lyric_trans_translation">只看译文</string>
     <string name="palette">配色</string>
     <string name="contrast">对比度</string>
+    <string name="player_palette">播放页配色（固定深色）</string>
     <string name="theme">主题</string>
     <string name="font">字体</string>
     <string name="font_default">默认</string>
