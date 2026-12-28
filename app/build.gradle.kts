@@ -16,8 +16,8 @@ android {
         applicationId = "com.xmgo.music"
         minSdk = 26
         targetSdk = 37
-        versionCode = 18
-        versionName = "1.4.1"
+        versionCode = 19
+        versionName = "1.4.2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

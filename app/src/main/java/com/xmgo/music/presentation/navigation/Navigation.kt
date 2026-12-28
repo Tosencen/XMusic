@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -52,9 +51,6 @@ fun Nav() {
     // 不做 savedState 跨进程恢复：进程重建后总是回首页，避免恢复栈缺 Home 导致 back 早退
     val backStack = remember { NavBackStack<NavKey>(Screen.Home) }
     val playerController: PlayerController = getKoin().get()
-    // 底栏形态：有歌在播时贴底，没歌在播时是悬浮胶囊（对齐 myMusic 的 PhoneBottomBar）
-    val playerState by playerController.ui.collectAsState()
-    val hasPlayingSong = playerState.current != null
     val cachedMusicStore: com.xmgo.music.data.cache.CachedMusicStore = getKoin().get()
     val pluginManager: com.xmgo.music.plugin.PluginManager = getKoin().get()
     // 缓存结果全局提示（开始/成功/失败经 CachedMusicStore.events 广播）
@@ -320,18 +316,17 @@ fun Nav() {
                             backStack.clear()
                             backStack.add(target)
                         }
-                    },
-                    // 有歌在播时贴底，没歌在播时是悬浮胶囊（对齐 myMusic 的 PhoneBottomBar）
-                    docked = hasPlayingSong
+                    }
                 )
             }
         }
 
         if (showMiniPlayer) {
-            // 让开底部导航：贴底导航条约 64dp，悬浮胶囊 64dp + 离底 16dp。
+            // 让开底部导航：底栏卡片 60dp + 6dp 留白 = 66dp（BottomTabBarHeight），
+            // MiniPlayer 自身还有 6dp 内边距，抬 80dp 刚好留出 ~8dp 间隙。
             // 这里用 offset 而不是 padding —— padding 在这条链路上不生效（实测内容仍贴在底栏上）。
             val miniPlayerLift = with(LocalDensity.current) {
-                (if (hasPlayingSong) 72.dp else 88.dp).toPx()
+                (BottomTabBarHeight + 14.dp).toPx()
             }
             Box(
                 modifier = Modifier
