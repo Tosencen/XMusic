@@ -109,6 +109,10 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.toShape
+import androidx.compose.material.icons.rounded.Leaderboard
+
+/** 榜单轮播里最多放几张，其余进「更多榜单」网格（对齐 myMusic 的 CAROUSEL_COUNT）。 */
+private const val CHART_CAROUSEL_COUNT = 5
 
 /**
  * 首页：右上角问候大标题 + 在线推荐内容（home handler：分组货架 / 推荐歌单 / 每日歌曲）。
@@ -472,14 +476,36 @@ private fun HomeContentList(
         // 用 Material3 Expressive 的 HorizontalMultiBrowseCarousel —— 与 myMusic 一致的多宽度轮播：
         // 卡片随滑动改变宽度，文字按可见宽度淡出，窄条上不显示播放键。
         val activeChart = charts.firstOrNull { it.id == selectedChartId } ?: charts.firstOrNull()
-        if (charts.isNotEmpty()) {
+        // 轮播只放前 5 个，其余进「更多榜单」网格（对齐 myMusic 的 CAROUSEL_COUNT）
+        val carouselCharts = charts.take(CHART_CAROUSEL_COUNT)
+        val moreCharts = charts.drop(CHART_CAROUSEL_COUNT)
+        if (carouselCharts.isNotEmpty()) {
             item(key = "chartcards") {
                 ChartCarousel(
-                    charts = charts,
-                    selectedChartId = activeChart?.id,
+                    charts = carouselCharts,
                     onSelectChart = onSelectChart,
                     onPlayChart = { chart -> onPlayChart(chart, 0) }
                 )
+            }
+        }
+
+        // 2.4) 更多榜单：Arch 形状封面的小卡网格
+        if (moreCharts.isNotEmpty()) {
+            item(key = "hdr_more_charts") {
+                SectionHeader(title = "更多榜单")
+            }
+            items(
+                moreCharts.chunked(2),
+                key = { chunk -> chunk.first().id }
+            ) { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    row.forEach { chart ->
+                        Box(modifier = Modifier.weight(1f)) {
+                            MoreChartCard(chart = chart, onClick = { onSelectChart(chart.id) })
+                        }
+                    }
+                    if (row.size == 1) Spacer(modifier = Modifier.weight(1f))
+                }
             }
         }
 
@@ -736,7 +762,6 @@ private fun PlaylistCard(playlist: OnlinePlaylist, modifier: Modifier = Modifier
 @Composable
 private fun ChartCarousel(
     charts: List<com.xmgo.music.data.charts.Chart>,
-    selectedChartId: String?,
     onSelectChart: (String) -> Unit,
     onPlayChart: (com.xmgo.music.data.charts.Chart) -> Unit
 ) {
@@ -761,50 +786,59 @@ private fun ChartCarousel(
                 .clip(RoundedCornerShape(28.dp))
                 .clickable { onSelectChart(chart.id) }
         ) {
-            // 封面：程序生成的渐变底 + 居中白色大字（对齐 myMusic 真机的榜单卡），
-            // 不依赖外部封面图 —— 各平台给的榜单封面风格不一，深色艺术字叠白字会打架。
+            // 卡面用平台官方榜单封面 —— 各平台每个榜单的封面风格/配色都不同，
+            // 这正是 myMusic 真机上「榜单颜色都不一样」的来源。
+            // 没有封面时才回退到程序生成的渐变底 + 居中艺术字。
             val gradient = chartGradient(index)
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(Brush.verticalGradient(gradient))
             )
-            // 半透明水印大字（装饰）
-            Text(
-                text = chart.name,
-                style = MaterialTheme.typography.headlineLarge,
-                fontWeight = FontWeight.Black,
-                color = Color.White.copy(alpha = 0.22f),
-                maxLines = 1,
-                overflow = TextOverflow.Clip,
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .offset(y = 30.dp)
-                    .padding(start = 8.dp)
-                    .width(240.dp)
-            )
-            // 居中白色大字标题
-            Text(
-                text = chart.name,
-                style = MaterialTheme.typography.headlineLarge.copy(
+            if (chart.coverUrl != null) {
+                AsyncImage(
+                    model = chart.coverUrl,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                // 回退封面：半透明水印大字 + 居中白色大字
+                Text(
+                    text = chart.name,
+                    style = MaterialTheme.typography.headlineLarge,
                     fontWeight = FontWeight.Black,
-                    // 渐变底深浅不一，白字加投影保证可读
-                    shadow = Shadow(
-                        color = Color.Black.copy(alpha = 0.35f),
-                        offset = Offset(0f, 2f),
-                        blurRadius = 10f
-                    )
-                ),
-                color = Color.White,
-                textAlign = TextAlign.Center,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .padding(horizontal = 14.dp)
-            )
+                    color = Color.White.copy(alpha = 0.22f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Clip,
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .offset(y = 30.dp)
+                        .padding(start = 8.dp)
+                        .width(240.dp)
+                )
+                Text(
+                    text = chart.name,
+                    style = MaterialTheme.typography.headlineLarge.copy(
+                        fontWeight = FontWeight.Black,
+                        // 渐变底深浅不一，白字加投影保证可读
+                        shadow = Shadow(
+                            color = Color.Black.copy(alpha = 0.35f),
+                            offset = Offset(0f, 2f),
+                            blurRadius = 10f
+                        )
+                    ),
+                    color = Color.White,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .padding(horizontal = 14.dp)
+                )
+            }
 
-            // 底部渐变遮罩：透明 → surfaceContainer 94%
+            // 底部渐变遮罩：透明 → surfaceContainer（对齐 myMusic 的 0.94 收底）
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -812,7 +846,7 @@ private fun ChartCarousel(
                     .background(
                         Brush.verticalGradient(
                             0.4f to caption.copy(alpha = 0f),
-                            1f to caption.copy(alpha = 0.55f)
+                            1f to caption.copy(alpha = 0.94f)
                         )
                     )
             )
@@ -830,8 +864,8 @@ private fun ChartCarousel(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = chart.name,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.ExtraBold,
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -861,27 +895,66 @@ private fun ChartCarousel(
                     }
                 }
             }
+        }
+    }
+}
 
-            // 选中态：右上角勾选
-            if (selectedChartId == chart.id) {
-                Box(
-                    contentAlignment = Alignment.Center,
+/**
+ * 「更多榜单」网格里的小卡：Arch 形封面 + 榜单名 + 副标。
+ *
+ * 对齐 myMusic 的 ChartCardRow（DiscoverCard + MaterialShapes.Arch）。
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun MoreChartCard(
+    chart: com.xmgo.music.data.charts.Chart,
+    onClick: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(1.12f)
+                .clip(MaterialShapes.Arch.toShape())
+                .background(MaterialTheme.colorScheme.surfaceVariant)
+        ) {
+            if (chart.coverUrl != null) {
+                AsyncImage(
+                    model = chart.coverUrl,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                Icon(
+                    imageVector = Icons.Rounded.Leaderboard,
+                    contentDescription = null,
                     modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(10.dp)
-                        .size(26.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.9f))
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Check,
-                        contentDescription = "当前榜单",
-                        modifier = Modifier.size(16.dp),
-                        tint = MaterialTheme.colorScheme.primary
-                    )
-                }
+                        .size(40.dp)
+                        .align(Alignment.Center),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = chart.name,
+            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Text(
+            text = if (chart.hotCount > 0) "${chart.hotCount / 10000} 万热度" else "刚刚更新",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 

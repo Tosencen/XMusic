@@ -5,6 +5,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -45,12 +47,30 @@ class ChartRepository(
 ) {
     private val json = Json { ignoreUnknownKeys = true }
 
-    /** QQ 只取「巅峰榜·热歌」（topid=26，即 QQ 的飙升榜）；其余 topid 是地区/风格细分榜。 */
+    /**
+     * 榜单列表：QQ 用 topid，网易云用官方歌单 id。
+     *
+     * topid 是实测出来的（QQ 官方 0-60 号分类里很多已下线，取不到的静默跳过）：
+     * 26 热歌 / 27 新歌 / 4 流行指数 / 3 欧美 / 5 内地 / 6 港台 / 16 韩国 / 17 日本 /
+     * 18 民谣 / 19 摇滚 / 58 说唱 / 60 抖音热歌。网易云取飙升 / 热歌 / 新歌 / 原创。
+     */
     private val qqTops = listOf(
-        QQ_TOP_HOT to "巅峰榜·热歌"
+        QQ_TOP_HOT to "巅峰榜·热歌",
+        QQ_TOP_NEW to "巅峰榜·新歌",
+        4 to "巅峰榜·流行指数",
+        3 to "巅峰榜·欧美",
+        5 to "巅峰榜·内地",
+        6 to "巅峰榜·港台",
+        16 to "巅峰榜·韩国",
+        17 to "巅峰榜·日本",
+        18 to "巅峰榜·民谣",
+        19 to "巅峰榜·摇滚",
+        58 to "巅峰榜·说唱",
+        60 to "巅峰榜·抖音热歌"
     )
     private val neteaseTops = listOf(
         NETEASE_TOP_RISING to "飙升榜",
+        NETEASE_TOP_HOT to "热歌榜",
         NETEASE_TOP_NEW to "新歌榜",
         NETEASE_TOP_ORIGINAL to "原创榜"
     )
@@ -58,13 +78,19 @@ class ChartRepository(
     /** 全部可用榜单（失败的平台静默跳过）。 */
     suspend fun charts(): List<Chart> = withContext(Dispatchers.IO) {
         coroutineScope {
+            // 榜单接口一多就容易把首屏拖慢，限制并发
+            val gate = Semaphore(4)
             val jobs = buildList {
-                // 网易云在前（飙升榜 / 新歌榜 / 原创榜），QQ 巅峰榜在后
+                // 网易云在前（飙升 / 热歌 / 新歌…），QQ 分类榜在后
                 neteaseTops.forEach { (id, name) ->
-                    add(async { fetchNetease(id, name) })
+                    add(async {
+                        gate.withPermit { fetchNetease(id, name) }
+                    })
                 }
                 qqTops.forEach { (topId, name) ->
-                    add(async { fetchQq(topId, name) })
+                    add(async {
+                        gate.withPermit { fetchQq(topId, name) }
+                    })
                 }
             }
             jobs.awaitAll().filterNotNull().filter { it.songs.isNotEmpty() }
@@ -179,6 +205,7 @@ class ChartRepository(
         const val QQ_TOP_ORIGINAL = 29
 
         const val NETEASE_TOP_RISING = 19723756L
+        const val NETEASE_TOP_HOT = 3778678L
         const val NETEASE_TOP_NEW = 3779629L
         const val NETEASE_TOP_ORIGINAL = 2884035L
     }
