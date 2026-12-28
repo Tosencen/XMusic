@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -49,10 +50,13 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.carousel.HorizontalMultiBrowseCarousel
+import androidx.compose.material3.carousel.rememberCarouselState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -65,10 +69,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -258,10 +266,11 @@ fun HomeScreen(
         LaunchedEffect(loading) {
             if (!loading) refreshing = false
         }
-        // 跟手位移：PullToRefreshBox 默认 indicator 浮层不推内容（社区大量抱怨的非 iOS 行为），
-        // 这里用 distanceFraction 驱动内容下移 + indicator 跟随内容顶部，松手自动回弹
-        val maxPullPx = with(LocalDensity.current) { 112.dp.toPx() }
-        val contentOffsetPx = refreshState.distanceFraction * maxPullPx
+        // 跟手位移：PullToRefreshBox 默认 indicator 是浮层、不推内容（社区大量抱怨的非 iOS 行为），
+        // 这里用 distanceFraction 驱动内容整体下移，与官方 indicator 的位移阈值保持一致，
+        // 松手回弹；indicator 本身用官方默认实现（自带 translationY + 旋转 + 缩放动画）。
+        val thresholdPx = with(LocalDensity.current) { PullToRefreshDefaults.PositionalThreshold.toPx() }
+        val contentOffsetPx = refreshState.distanceFraction * thresholdPx
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -283,12 +292,21 @@ fun HomeScreen(
                     PullToRefreshDefaults.Indicator(
                         state = refreshState,
                         isRefreshing = refreshing,
-                        modifier = Modifier
-                            .align(Alignment.TopCenter)
-                            .offset { IntOffset(0, (contentOffsetPx / 2f).toInt()) }
+                        modifier = Modifier.align(Alignment.TopCenter)
                     )
                 }
             ) {
+                // 下拉时背景层渐显（Expressive 的 pull-to-refresh 容器色变化）。
+                // 背景层与内容层分开：alpha 只作用在背景上，内容保持完全不透明。
+                Box(modifier = Modifier.fillMaxSize()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                alpha = (refreshState.distanceFraction * 0.7f).coerceIn(0f, 1f)
+                            }
+                            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                    )
                 Box(modifier = Modifier.offset { IntOffset(0, contentOffsetPx.toInt()) }) {
                 when {
                     loading && content == null -> Box(
@@ -379,6 +397,7 @@ fun HomeScreen(
                 }
                 }
                 }
+                }
             }
         }
     }
@@ -438,38 +457,18 @@ private fun HomeContentList(
             )
         }
 
-        // 2) 榜单大卡轮播：飙升榜 / 新歌榜 / 原创榜（对齐 myMusic 的榜单卡）
+        // 2) 榜单大卡轮播：飙升榜 / 新歌榜 / 原创榜
+        // 用 Material3 Expressive 的 HorizontalMultiBrowseCarousel —— 与 myMusic 一致的多宽度轮播：
+        // 卡片随滑动改变宽度，文字按可见宽度淡出，窄条上不显示播放键。
         val activeChart = charts.firstOrNull { it.id == selectedChartId } ?: charts.firstOrNull()
         if (charts.isNotEmpty()) {
             item(key = "chartcards") {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    charts.forEachIndexed { i, chart ->
-                        item(key = chart.id) {
-                            val selected = activeChart?.id == chart.id
-                            val base = when (i % 3) {
-                                0 -> MaterialTheme.colorScheme.primary
-                                1 -> MaterialTheme.colorScheme.tertiary
-                                else -> MaterialTheme.colorScheme.secondary
-                            }
-                            RankCard(
-                                title = chart.name,
-                                subtitle = if (chart.hotCount > 0) {
-                                    "${chart.hotCount / 10000} 万热度"
-                                } else {
-                                    "${chart.songs.size} 首"
-                                },
-                                topColor = base,
-                                bottomColor = base.copy(alpha = 0.55f),
-                                coverUrl = chart.coverUrl,
-                                highlighted = selected,
-                                onClick = { onSelectChart(chart.id) },
-                                onPlay = if (chart.songs.isNotEmpty()) {
-                                    { onPlayChart(chart, 0) }
-                                } else null
-                            )
-                        }
-                    }
-                }
+                ChartCarousel(
+                    charts = charts,
+                    selectedChartId = activeChart?.id,
+                    onSelectChart = onSelectChart,
+                    onPlayChart = { chart -> onPlayChart(chart, 0) }
+                )
             }
         }
 
@@ -670,7 +669,7 @@ private fun PlaylistCard(playlist: OnlinePlaylist, modifier: Modifier = Modifier
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(1f)
-                .clip(RoundedCornerShape(16.dp))
+                .clip(RoundedCornerShape(20.dp))
                 .background(MaterialTheme.colorScheme.surfaceVariant)
         ) {
             if (playlist.artworkUrl != null) {
@@ -747,92 +746,161 @@ private fun ProviderChipsRow(
     }
 }
 
-/** 榜单大卡：渐变底 + 大字标题 + 副标题 + 圆形播放按钮（对齐 myMusic 的榜单轮播卡）。 */
+/**
+ * 榜单多宽度轮播（Material3 Expressive 的 HorizontalMultiBrowseCarousel）。
+ *
+ * 复刻 myMusic 的 ChartCarousel：
+ * - itemSpacing 8dp、内容区留页面 gutter、圆角 28dp、轮播高 212dp；
+ * - multi-browse 策略让卡片宽度随滑动位置插值（近处大、远处窄条）；
+ * - 文字按卡片可见宽度淡出（[captionAlpha]），窄条上文字收起避免挤成一团；
+ * - 播放键仅在卡片够宽（size > maxSize * 0.7）时出现 —— 窄条上点到的都是「打开榜单」。
+ */
 @Composable
-private fun RankCard(
-    title: String,
-    subtitle: String,
-    topColor: Color,
-    bottomColor: Color,
-    coverUrl: String? = null,
-    highlighted: Boolean = false,
-    onClick: () -> Unit,
-    onPlay: (() -> Unit)? = null
+private fun ChartCarousel(
+    charts: List<com.xmgo.music.data.charts.Chart>,
+    selectedChartId: String?,
+    onSelectChart: (String) -> Unit,
+    onPlayChart: (com.xmgo.music.data.charts.Chart) -> Unit
 ) {
-    Box(
+    val caption = MaterialTheme.colorScheme.surfaceContainer
+    HorizontalMultiBrowseCarousel(
+        state = rememberCarouselState { charts.size },
+        preferredItemWidth = 200.dp,
         modifier = Modifier
-            .width(160.dp)
-            .height(196.dp)
-            .clip(RoundedCornerShape(24.dp))
-            .background(Brush.verticalGradient(listOf(topColor, bottomColor)))
-            .clickable(onClick = onClick)
-            .padding(16.dp)
-    ) {
-        if (coverUrl != null) {
-            AsyncImage(
-                model = coverUrl,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .alpha(0.32f)
-            )
-        }
-        Column(modifier = Modifier.align(Alignment.Center)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Black),
-                color = Color.White,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-        Text(
-            text = subtitle,
-            style = MaterialTheme.typography.bodySmall,
-            color = Color.White.copy(alpha = 0.85f),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+            .fillMaxWidth()
+            .padding(top = 4.dp, bottom = 8.dp)
+            .height(212.dp),
+        itemSpacing = 8.dp,
+        contentPadding = PaddingValues(horizontal = 12.dp)
+    ) { index ->
+        val chart = charts[index]
+        val info = carouselItemDrawInfo
+        // 只在布尔值翻转时失效组合；直接读 info.size 会让轮播滚动时每帧重组
+        val showPlay by remember(info) { derivedStateOf { info.size > info.maxSize * 0.7f } }
+        Box(
             modifier = Modifier
-                .align(Alignment.BottomStart)
-                .padding(bottom = if (onPlay != null) 8.dp else 0.dp)
-        )
-        if (onPlay != null) {
-            FilledIconButton(
-                onClick = onPlay,
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .size(40.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.PlayArrow,
-                    contentDescription = "播放 $title",
-                    modifier = Modifier.size(22.dp)
+                .fillMaxHeight()
+                .clip(RoundedCornerShape(28.dp))
+                .clickable { onSelectChart(chart.id) }
+        ) {
+            // 封面
+            if (chart.coverUrl != null) {
+                AsyncImage(
+                    model = chart.coverUrl,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    MaterialTheme.colorScheme.primaryContainer,
+                                    MaterialTheme.colorScheme.tertiaryContainer
+                                )
+                            )
+                        )
                 )
             }
-        }
-        if (highlighted) {
-            // 选中态：右上角勾选标记
+
+            // 底部渐变遮罩：透明 → surfaceContainer 94%
             Box(
-                contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .size(26.dp)
-                    .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.9f))
+                    .fillMaxSize()
+                    .graphicsLayer { alpha = captionAlpha(info.size, info.minSize, info.maxSize) }
+                    .background(
+                        Brush.verticalGradient(
+                            0.4f to caption.copy(alpha = 0f),
+                            1f to caption.copy(alpha = 0.94f)
+                        )
+                    )
+            )
+
+            // 底部标题行（宽卡片才显示；窄条上完全淡出，与 myMusic 的 carousel 一致）
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth()
+                    .graphicsLayer { alpha = captionAlpha(info.size, info.minSize, info.maxSize) }
+                    .padding(start = 16.dp, end = 12.dp, bottom = 12.dp),
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.Check,
-                    contentDescription = "当前榜单",
-                    modifier = Modifier.size(16.dp),
-                    tint = MaterialTheme.colorScheme.primary
-                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = chart.name,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    val detail = if (chart.hotCount > 0) {
+                        "${chart.hotCount / 10000} 万热度"
+                    } else {
+                        "${chart.songs.size} 首"
+                    }
+                    if (detail.isNotBlank()) {
+                        Text(
+                            text = detail,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                if (showPlay && chart.songs.isNotEmpty()) {
+                    FilledIconButton(onClick = { onPlayChart(chart) }) {
+                        Icon(
+                            imageVector = Icons.Rounded.PlayArrow,
+                            contentDescription = "播放${chart.name}"
+                        )
+                    }
+                }
+            }
+
+            // 选中态：右上角勾选
+            if (selectedChartId == chart.id) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(10.dp)
+                        .size(26.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.9f))
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Check,
+                        contentDescription = "当前榜单",
+                        modifier = Modifier.size(16.dp),
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
             }
         }
     }
 }
 
-/** 榜单第一名的大卡行：NO.1 + 歌名 + 歌手 + 圆形播放按钮 + 右侧封面。 */
+/**
+ * 文字随卡片可见宽度的淡出系数（与 myMusic 的 captionAlpha 一致）。
+ *
+ * 卡片缩到 55% 以下完全隐藏文字，55%→100% 之间线性淡入。
+ */
+private fun captionAlpha(size: Float, min: Float, max: Float): Float {
+    if (max <= min) return 1f
+    return ((size / max - 0.55f) / 0.45f).coerceIn(0f, 1f)
+}
+
+/**
+ * 榜单第一名的大卡行：左侧 NO.1 序号、中间歌名 + 歌手 + 播放键、右侧圆形封面。
+ *
+ * 对齐 myMusic 的榜单大卡：圆角 28dp、序号与歌名分列、播放键落在歌名下方、封面是圆的。
+ */
 @Composable
 private fun FeaturedRankCard(
     song: Song,
@@ -842,8 +910,8 @@ private fun FeaturedRankCard(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 132.dp)
-            .clip(RoundedCornerShape(24.dp))
+            .heightIn(min = 140.dp)
+            .clip(RoundedCornerShape(28.dp))
             .background(
                 Brush.horizontalGradient(
                     listOf(
@@ -854,7 +922,7 @@ private fun FeaturedRankCard(
             )
             .padding(16.dp)
     ) {
-        Column(modifier = Modifier.weight(1f)) {
+        Column {
             Text(
                 text = "NO.",
                 style = MaterialTheme.typography.labelSmall,
@@ -865,9 +933,12 @@ private fun FeaturedRankCard(
                 style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.Black),
                 color = MaterialTheme.colorScheme.onPrimaryContainer
             )
+        }
+        Spacer(modifier = Modifier.width(14.dp))
+        Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = song.name,
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                 color = MaterialTheme.colorScheme.onPrimaryContainer,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -879,22 +950,23 @@ private fun FeaturedRankCard(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-        }
-        FilledIconButton(
-            onClick = onPlay,
-            modifier = Modifier.size(48.dp)
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.PlayArrow,
-                contentDescription = "播放 ${song.name}",
-                modifier = Modifier.size(26.dp)
-            )
+            Spacer(modifier = Modifier.height(10.dp))
+            FilledIconButton(
+                onClick = onPlay,
+                modifier = Modifier.size(48.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.PlayArrow,
+                    contentDescription = "播放 ${song.name}",
+                    modifier = Modifier.size(26.dp)
+                )
+            }
         }
         Spacer(modifier = Modifier.width(12.dp))
         Box(
             modifier = Modifier
                 .size(72.dp)
-                .clip(RoundedCornerShape(16.dp))
+                .clip(CircleShape)
                 .background(MaterialTheme.colorScheme.surfaceVariant)
         ) {
             song.artworkUrl?.let {
@@ -919,7 +991,7 @@ private fun QuickEntry(
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(28.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerLow)
             .clickable(onClick = onClick)
             .padding(vertical = 12.dp)
@@ -955,7 +1027,7 @@ private fun FeaturedCard(song: Song, onPlay: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .aspectRatio(1.45f)
-            .clip(RoundedCornerShape(24.dp))
+            .clip(RoundedCornerShape(28.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant)
     ) {
         AsyncImage(

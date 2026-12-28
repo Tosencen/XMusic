@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,6 +48,9 @@ fun Nav() {
     // 不做 savedState 跨进程恢复：进程重建后总是回首页，避免恢复栈缺 Home 导致 back 早退
     val backStack = remember { NavBackStack<NavKey>(Screen.Home) }
     val playerController: PlayerController = getKoin().get()
+    // 底栏形态：有歌在播时贴底，没歌在播时是悬浮胶囊（对齐 myMusic 的 PhoneBottomBar）
+    val playerState by playerController.ui.collectAsState()
+    val hasPlayingSong = playerState.current != null
     val cachedMusicStore: com.xmgo.music.data.cache.CachedMusicStore = getKoin().get()
     val pluginManager: com.xmgo.music.plugin.PluginManager = getKoin().get()
     // 缓存结果全局提示（开始/成功/失败经 CachedMusicStore.events 广播）
@@ -284,22 +288,6 @@ fun Nav() {
         // 不走 Nav entry——弹窗与页面共存，关闭无重组空档
         var showPlayer by remember { mutableStateOf(false) }
 
-        // 底部四 tab：仅在根 tab 页面显示，进入二级页自动隐藏
-        val showTabs = backStack.lastOrNull() in TabRootScreens
-        if (showTabs) {
-            Box(modifier = Modifier.align(Alignment.BottomCenter)) {
-                BottomTabBar(
-                    current = backStack.lastOrNull() as? Screen,
-                    onSelect = { target ->
-                        if (backStack.lastOrNull() != target) {
-                            backStack.clear()
-                            backStack.add(target)
-                        }
-                    }
-                )
-            }
-        }
-
         // 悬浮播放模块：首页与音乐列表页显示；有 tab 栏时抬到其上方
         val showMiniPlayer = when (backStack.lastOrNull()) {
             Screen.Home,
@@ -315,11 +303,31 @@ fun Nav() {
 
             else -> false
         }
+
+        // 底部四 tab：仅在根 tab 页面显示，进入二级页自动隐藏
+        val showTabs = backStack.lastOrNull() in TabRootScreens
+        if (showTabs) {
+            Box(modifier = Modifier.align(Alignment.BottomCenter)) {
+                BottomTabBar(
+                    current = backStack.lastOrNull() as? Screen,
+                    onSelect = { target ->
+                        if (backStack.lastOrNull() != target) {
+                            backStack.clear()
+                            backStack.add(target)
+                        }
+                    },
+                    // 有歌在播时贴底，没歌在播时是悬浮胶囊（对齐 myMusic 的 PhoneBottomBar）
+                    docked = hasPlayingSong
+                )
+            }
+        }
+
         if (showMiniPlayer) {
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(bottom = if (showTabs) 84.dp else 56.dp)
+                    // 让开底部导航：贴底导航条 64dp；悬浮胶囊 64dp + 离底 16dp
+                    .padding(bottom = if (showTabs) 88.dp else 56.dp)
                     .navigationBarsPadding()
             ) {
                 MiniPlayer(
