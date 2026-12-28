@@ -9,10 +9,12 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -20,14 +22,24 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.QueueMusic
-import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.FavoriteBorder
-import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Cloud
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -48,8 +60,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -70,12 +85,14 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import com.xmgo.music.presentation.login.LoginDialog
+import com.xmgo.music.presentation.navigation.Screen
 import com.xmgo.music.presentation.shared_components.CircleBackdropWavyIndicator
 import com.xmgo.music.presentation.shared_components.MiniPlayerBottomReserve
 import com.xmgo.music.presentation.shared_components.ResolvingIndicator
 import com.xmgo.music.presentation.shared_components.SongActionsMenu
 import com.xmgo.music.presentation.shared_components.stableKeys
 import com.xmgo.music.presentation.shared_components.SongRow
+import com.xmgo.music.presentation.shared_components.SongRowSegmentGap
 import com.xmgo.music.presentation.shared_components.rememberStagedPlayer
 import java.util.Calendar
 import org.koin.compose.getKoin
@@ -90,6 +107,7 @@ fun HomeScreen(
     onNavigateToSearch: () -> Unit,
     onNavigateToFavorites: () -> Unit,
     onNavigateToSettings: () -> Unit,
+    onNavigateTo: (Screen) -> Unit = {},
     onNavigateToDetail: (kind: String, sourceId: String, id: String, title: String) -> Unit,
     playerController: PlayerController = getKoin().get(),
     pluginManager: PluginManager = getKoin().get()
@@ -99,7 +117,7 @@ fun HomeScreen(
     // 响应式监听已装插件：首启后台下载完成后自动出现，无需重启
     val plugins by pluginManager.pluginsFlow.collectAsState()
     // 主音源优先（优先识别并展示该音源），其次首个声明 home 能力的插件
-    val primarySource by rememberPrimarySource()
+    var primarySource by rememberPrimarySource()
     val primary = remember(plugins, primarySource) {
         plugins.find { it.id == primarySource && pluginManager.hasCapability(it.id, "home") }
             ?: plugins.firstOrNull { pluginManager.hasCapability(it.id, "home") }
@@ -125,6 +143,14 @@ fun HomeScreen(
     val cachedMusicStore: CachedMusicStore = getKoin().get()
     val staged = rememberStagedPlayer(pluginManager, playerController, cachedMusicStore)
     var actionsSong by remember { mutableStateOf<Song?>(null) }
+
+    // 榜单（宿主直连公开榜单接口，歌曲仍走插件解析）
+    val chartRepository: com.xmgo.music.data.charts.ChartRepository = getKoin().get()
+    var charts by remember { mutableStateOf<List<com.xmgo.music.data.charts.Chart>>(emptyList()) }
+    var selectedChartId by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) {
+        charts = runCatching { chartRepository.charts() }.getOrDefault(emptyList())
+    }
 
     val playerState by playerController.ui.collectAsState()
 
@@ -191,18 +217,16 @@ fun HomeScreen(
                 title = {
                     Column {
                         Text(
-                            text = account?.takeIf { it.loggedIn }
-                                ?.let { "${greeting()}，${it.displayName}" }
-                                ?: greeting(),
-                            style = MaterialTheme.typography.headlineSmall
+                            text = "推荐",
+                            style = MaterialTheme.typography.displaySmall
                                 .copy(fontWeight = FontWeight.Bold),
                             color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = primary?.name ?: "未安装音源插件",
-                            style = MaterialTheme.typography.bodySmall,
+                            text = primary?.let { "${it.name} · 刚刚更新" } ?: "未安装音源插件",
+                            style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -210,21 +234,15 @@ fun HomeScreen(
                     }
                 },
                 actions = {
-                    IconButton(onClick = onNavigateToSearch) {
+                    IconButton(onClick = { refreshTick++ }) {
                         Icon(
-                            imageVector = Icons.Outlined.Search,
-                            contentDescription = "搜索"
-                        )
-                    }
-                    IconButton(onClick = onNavigateToFavorites) {
-                        Icon(
-                            imageVector = Icons.Outlined.FavoriteBorder,
-                            contentDescription = "收藏"
+                            imageVector = Icons.Rounded.Refresh,
+                            contentDescription = "刷新"
                         )
                     }
                     IconButton(onClick = onNavigateToSettings) {
                         Icon(
-                            imageVector = Icons.Outlined.Settings,
+                            imageVector = Icons.Rounded.Settings,
                             contentDescription = "设置"
                         )
                     }
@@ -304,6 +322,10 @@ fun HomeScreen(
                 content != null -> HomeContentList(
                     content = content,
                     sourceId = primary.id,
+                    plugins = plugins,
+                    selectedSourceId = primary.id,
+                    charts = charts,
+                    selectedChartId = selectedChartId,
                     playerState = playerState,
                     canLogin = pluginManager.hasCapability(primary.id, "login"),
                     onLogin = { showLogin = true },
@@ -311,9 +333,16 @@ fun HomeScreen(
                         onNavigateToDetail("playlist", primary.id, pl.id, pl.name)
                     },
                     onPlaySong = { index -> staged.playAt(content.songs, index) },
+                    onSelectSource = { id -> primarySource = id },
+                    onOpenOnlinePlaylists = { onNavigateTo(Screen.OnlinePlaylists) },
+                    onSelectChart = { id -> selectedChartId = id },
+                    onPlayChart = { chart, index ->
+                        if (index in chart.songs.indices) staged.playAt(chart.songs, index)
+                    },
                     onLongPressSong = { actionsSong = it },
                     actionsSong = actionsSong,
-                    onDismissActions = { actionsSong = null }
+                    onDismissActions = { actionsSong = null },
+                    onNavigateTo = onNavigateTo
                 )
 
                 else -> Box(
@@ -371,26 +400,107 @@ fun HomeScreen(
 private fun HomeContentList(
     content: HomeContent,
     sourceId: String,
+    plugins: List<com.xmgo.music.plugin.model.InstalledPlugin>,
+    selectedSourceId: String?,
+    charts: List<com.xmgo.music.data.charts.Chart> = emptyList(),
+    selectedChartId: String? = null,
     playerState: PlayerController.UiState,
     canLogin: Boolean = false,
     onLogin: () -> Unit = {},
     onOpenPlaylist: (OnlinePlaylist) -> Unit,
     onPlaySong: (Int) -> Unit,
+    onSelectSource: (String) -> Unit = {},
+    onOpenOnlinePlaylists: () -> Unit = {},
+    onSelectChart: (String) -> Unit = {},
+    onPlayChart: (com.xmgo.music.data.charts.Chart, Int) -> Unit = { _, _ -> },
     onLongPressSong: (Song) -> Unit = {},
     actionsSong: Song? = null,
-    onDismissActions: () -> Unit = {}
+    onDismissActions: () -> Unit = {},
+    onNavigateTo: (Screen) -> Unit = {}
 ) {
     // 每日推荐 key 预计算：不混入 index，列表头部增删时后续项 key 不变（组合状态可复用）
     val songKeys = remember(content.songs) { stableKeys(content.songs) { it.id } }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = MiniPlayerBottomReserve)
+        contentPadding = PaddingValues(
+            start = 12.dp,
+            end = 12.dp,
+            bottom = MiniPlayerBottomReserve
+        ),
+        verticalArrangement = Arrangement.spacedBy(SongRowSegmentGap)
     ) {
-        if (content.songs.isNotEmpty()) {
-            item(key = "hdr_每日推荐") { SectionHeader("每日推荐") }
+        // 1) 音源切换 chips（对齐 myMusic 的 ProviderChips 行）
+        item(key = "chips") {
+            ProviderChipsRow(
+                plugins = plugins,
+                selectedId = selectedSourceId,
+                onSelect = onSelectSource
+            )
+        }
+
+        // 2) 榜单大卡轮播：飙升榜 / 新歌榜 / 原创榜（对齐 myMusic 的榜单卡）
+        val activeChart = charts.firstOrNull { it.id == selectedChartId } ?: charts.firstOrNull()
+        if (charts.isNotEmpty()) {
+            item(key = "chartcards") {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    charts.forEachIndexed { i, chart ->
+                        item(key = chart.id) {
+                            val selected = activeChart?.id == chart.id
+                            val base = when (i % 3) {
+                                0 -> MaterialTheme.colorScheme.primary
+                                1 -> MaterialTheme.colorScheme.tertiary
+                                else -> MaterialTheme.colorScheme.secondary
+                            }
+                            RankCard(
+                                title = chart.name,
+                                subtitle = if (chart.hotCount > 0) {
+                                    "${chart.hotCount / 10000} 万热度"
+                                } else {
+                                    "${chart.songs.size} 首"
+                                },
+                                topColor = base,
+                                bottomColor = base.copy(alpha = 0.55f),
+                                coverUrl = chart.coverUrl,
+                                highlighted = selected,
+                                onClick = { onSelectChart(chart.id) },
+                                onPlay = if (chart.songs.isNotEmpty()) {
+                                    { onPlayChart(chart, 0) }
+                                } else null
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // 2.5) 榜单列表：NO.1 大卡 + 带序号的榜单行（对齐 myMusic 的飙升榜区）
+        if (activeChart != null && activeChart.songs.isNotEmpty()) {
+            item(key = "hdr_chart") {
+                SectionHeader(
+                    title = activeChart.name,
+                    trailing = {
+                        FilledTonalButton(
+                            onClick = { onPlayChart(activeChart, 0) },
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.PlayArrow,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text("播放全部", modifier = Modifier.padding(start = 4.dp))
+                        }
+                    }
+                )
+            }
+            item(key = "chart_no1") {
+                FeaturedRankCard(song = activeChart.songs.first()) {
+                    onPlayChart(activeChart, 0)
+                }
+            }
             itemsIndexed(
-                content.songs,
-                key = { index, _ -> songKeys[index] }
+                activeChart.songs.drop(1),
+                key = { _, song -> "chart_${song.id}" }
             ) { index, song ->
                 val mediaId = "${song.sourceId}:${song.rawId}"
                 SongActionsMenu(
@@ -405,46 +515,79 @@ private fun HomeContentList(
                             song.artists.joinToString(" / ").ifEmpty { null },
                             song.album
                         ).joinToString(" · "),
-                        durationMs = song.durationMs,
                         isCurrent = playerState.current?.mediaId == mediaId,
                         isPlaying = playerState.isPlaying && playerState.current?.mediaId == mediaId,
-                        onLongClick = { onLongPressSong(song) },
-                        onClick = { onPlaySong(index) }
+                        index = index + 1,
+                        count = activeChart.songs.size,
+                        rank = index + 2,
+                        onMoreClick = { onLongPressSong(song) },
+                        onClick = { onPlayChart(activeChart, index + 1) }
                     )
                 }
             }
         }
 
-        content.sections.forEach { section ->
-            item(key = "hdr_${section.title}") {
-                SectionHeader(section.title)
-            }
-            item(key = "row_${section.title}") {
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 20.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    items(section.playlists, key = { it.id }) { playlist ->
-                        PlaylistCard(playlist, modifier = Modifier.width(150.dp)) { onOpenPlaylist(playlist) }
+        // 3) 每日推荐：分组标题 + 播放全部 + NO.1 大卡 + 榜单行
+        if (content.songs.isNotEmpty()) {
+            item(key = "hdr_每日推荐") {
+                SectionHeader(
+                    title = "每日推荐",
+                    trailing = {
+                        FilledTonalButton(
+                            onClick = { onPlaySong(0) },
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.PlayArrow,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text("播放全部", modifier = Modifier.padding(start = 4.dp))
+                        }
                     }
+                )
+            }
+            item(key = "no1") {
+                FeaturedRankCard(song = content.songs.first(), onPlay = { onPlaySong(0) })
+            }
+            val rest = content.songs.drop(1)
+            itemsIndexed(
+                rest,
+                key = { index, _ -> songKeys[index + 1] }
+            ) { index, song ->
+                val mediaId = "${song.sourceId}:${song.rawId}"
+                SongActionsMenu(
+                    song = song,
+                    expanded = actionsSong == song,
+                    onDismiss = onDismissActions
+                ) {
+                    SongRow(
+                        title = song.name,
+                        artworkUrl = song.artworkUrl,
+                        subtitle = listOfNotNull(
+                            song.artists.joinToString(" / ").ifEmpty { null },
+                            song.album
+                        ).joinToString(" · "),
+                        isCurrent = playerState.current?.mediaId == mediaId,
+                        isPlaying = playerState.isPlaying && playerState.current?.mediaId == mediaId,
+                        index = index + 1,
+                        count = content.songs.size,
+                        rank = index + 2,
+                        onMoreClick = { onLongPressSong(song) },
+                        onClick = { onPlaySong(index + 1) }
+                    )
                 }
-                Spacer(modifier = Modifier.height(8.dp))
             }
         }
 
+        // 4) 推荐歌单（两列网格，页面更饱满）
         if (content.playlists.isNotEmpty()) {
             item(key = "hdr_推荐歌单") { SectionHeader("推荐歌单") }
             items(
                 content.playlists.chunked(2),
-                // 取块首 id 作 key：整块 joinToString 每次求值都拼长串，分块变化时 key 全量改
                 key = { chunk -> chunk.first().id }
             ) { chunk ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     chunk.forEach { playlist ->
                         Box(modifier = Modifier.weight(1f)) {
                             PlaylistCard(playlist) { onOpenPlaylist(playlist) }
@@ -452,7 +595,6 @@ private fun HomeContentList(
                     }
                     if (chunk.size == 1) Spacer(modifier = Modifier.weight(1f))
                 }
-                Spacer(modifier = Modifier.height(12.dp))
             }
         }
 
@@ -497,13 +639,24 @@ private fun HomeContentList(
 }
 
 @Composable
-private fun SectionHeader(title: String) {
-    Text(
-        text = title,
-        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-        color = MaterialTheme.colorScheme.onSurface,
-        modifier = Modifier.padding(start = 20.dp, top = 16.dp, bottom = 10.dp)
-    )
+private fun SectionHeader(
+    title: String,
+    trailing: @Composable (RowScope.() -> Unit)? = null
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 4.dp, top = 20.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f)
+        )
+        trailing?.invoke(this)
+    }
 }
 
 @Composable
@@ -517,7 +670,7 @@ private fun PlaylistCard(playlist: OnlinePlaylist, modifier: Modifier = Modifier
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(1f)
-                .clip(RoundedCornerShape(12.dp))
+                .clip(RoundedCornerShape(16.dp))
                 .background(MaterialTheme.colorScheme.surfaceVariant)
         ) {
             if (playlist.artworkUrl != null) {
@@ -558,6 +711,305 @@ private fun PlaylistCard(playlist: OnlinePlaylist, modifier: Modifier = Modifier
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
+    }
+}
+
+@Composable
+private fun ProviderChipsRow(
+    plugins: List<com.xmgo.music.plugin.model.InstalledPlugin>,
+    selectedId: String?,
+    onSelect: (String) -> Unit
+) {
+    LazyRow(
+        contentPadding = PaddingValues(horizontal = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        items(plugins, key = { it.id }) { plugin ->
+            val selected = plugin.id == selectedId
+            FilterChip(
+                selected = selected,
+                onClick = { onSelect(plugin.id) },
+                label = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (selected) {
+                            Icon(
+                                imageVector = Icons.Rounded.Check,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                        }
+                        Text(plugin.name)
+                    }
+                }
+            )
+        }
+    }
+}
+
+/** 榜单大卡：渐变底 + 大字标题 + 副标题 + 圆形播放按钮（对齐 myMusic 的榜单轮播卡）。 */
+@Composable
+private fun RankCard(
+    title: String,
+    subtitle: String,
+    topColor: Color,
+    bottomColor: Color,
+    coverUrl: String? = null,
+    highlighted: Boolean = false,
+    onClick: () -> Unit,
+    onPlay: (() -> Unit)? = null
+) {
+    Box(
+        modifier = Modifier
+            .width(160.dp)
+            .height(196.dp)
+            .clip(RoundedCornerShape(24.dp))
+            .background(Brush.verticalGradient(listOf(topColor, bottomColor)))
+            .clickable(onClick = onClick)
+            .padding(16.dp)
+    ) {
+        if (coverUrl != null) {
+            AsyncImage(
+                model = coverUrl,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .alpha(0.32f)
+            )
+        }
+        Column(modifier = Modifier.align(Alignment.Center)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Black),
+                color = Color.White,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Text(
+            text = subtitle,
+            style = MaterialTheme.typography.bodySmall,
+            color = Color.White.copy(alpha = 0.85f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(bottom = if (onPlay != null) 8.dp else 0.dp)
+        )
+        if (onPlay != null) {
+            FilledIconButton(
+                onClick = onPlay,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .size(40.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.PlayArrow,
+                    contentDescription = "播放 $title",
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+        }
+        if (highlighted) {
+            // 选中态：右上角勾选标记
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .size(26.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.9f))
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Check,
+                    contentDescription = "当前榜单",
+                    modifier = Modifier.size(16.dp),
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            }
+        }
+    }
+}
+
+/** 榜单第一名的大卡行：NO.1 + 歌名 + 歌手 + 圆形播放按钮 + 右侧封面。 */
+@Composable
+private fun FeaturedRankCard(
+    song: Song,
+    onPlay: () -> Unit
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 132.dp)
+            .clip(RoundedCornerShape(24.dp))
+            .background(
+                Brush.horizontalGradient(
+                    listOf(
+                        MaterialTheme.colorScheme.primaryContainer,
+                        MaterialTheme.colorScheme.tertiaryContainer
+                    )
+                )
+            )
+            .padding(16.dp)
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = "NO.",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onPrimaryContainer
+            )
+            Text(
+                text = "1",
+                style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.Black),
+                color = MaterialTheme.colorScheme.onPrimaryContainer
+            )
+            Text(
+                text = song.name,
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = song.artists.joinToString(" / ").ifEmpty { song.album.orEmpty() },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        FilledIconButton(
+            onClick = onPlay,
+            modifier = Modifier.size(48.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.PlayArrow,
+                contentDescription = "播放 ${song.name}",
+                modifier = Modifier.size(26.dp)
+            )
+        }
+        Spacer(modifier = Modifier.width(12.dp))
+        Box(
+            modifier = Modifier
+                .size(72.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant)
+        ) {
+            song.artworkUrl?.let {
+                AsyncImage(
+                    model = it,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun QuickEntry(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .clickable(onClick = onClick)
+            .padding(vertical = 12.dp)
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(40.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.secondaryContainer)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                modifier = Modifier.size(22.dp),
+                tint = MaterialTheme.colorScheme.onSecondaryContainer
+            )
+        }
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 6.dp)
+        )
+    }
+}
+
+@Composable
+private fun FeaturedCard(song: Song, onPlay: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .aspectRatio(1.45f)
+            .clip(RoundedCornerShape(24.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+    ) {
+        AsyncImage(
+            model = song.artworkUrl,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize()
+        )
+        // 底部压暗，保证标题在浅色封面上也读得清
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            Color.Transparent,
+                            Color.Black.copy(alpha = 0.55f)
+                        )
+                    )
+                )
+        )
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(18.dp)
+        ) {
+            Text(
+                text = song.name,
+                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                color = Color.White,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = song.artists.joinToString(" / ").ifEmpty { song.album.orEmpty() },
+                style = MaterialTheme.typography.bodyMedium,
+                color = Color.White.copy(alpha = 0.85f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        FilledIconButton(
+            onClick = onPlay,
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(18.dp)
+                .size(52.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.PlayArrow,
+                contentDescription = "播放 ${song.name}",
+                modifier = Modifier.size(28.dp)
+            )
+        }
     }
 }
 

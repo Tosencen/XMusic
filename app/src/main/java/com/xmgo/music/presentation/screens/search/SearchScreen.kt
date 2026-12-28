@@ -72,7 +72,10 @@ import coil3.compose.AsyncImage
 import com.xmgo.music.data.datastore.SearchHistoryStore
 import com.xmgo.music.data.datastore.rememberPrimarySource
 import com.xmgo.music.data.cache.CachedMusicStore
+import com.xmgo.music.playback.AggregatedTrack
 import com.xmgo.music.playback.PlayerController
+import com.xmgo.music.playback.SourceResolver
+import com.xmgo.music.playback.aggregateSongs
 import com.xmgo.music.plugin.PluginManager
 import com.xmgo.music.plugin.model.OnlineAlbum
 import com.xmgo.music.plugin.model.OnlineArtist
@@ -81,6 +84,8 @@ import com.xmgo.music.presentation.shared_components.ResolvingIndicator
 import com.xmgo.music.presentation.shared_components.SongActionsMenu
 import com.xmgo.music.presentation.shared_components.MiniPlayerBottomReserve
 import com.xmgo.music.presentation.shared_components.SongRow
+import com.xmgo.music.presentation.shared_components.SongRowSegmentGap
+import com.xmgo.music.presentation.shared_components.SourcePickerSheet
 import com.xmgo.music.presentation.shared_components.rememberStagedPlayer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -192,7 +197,8 @@ private fun AlbumHit.rankScore(query: String, primary: String): Int {
 @Composable
 fun SearchScreen(
     onNavigateUp: () -> Unit,
-    onNavigateToDetail: (kind: String, sourceId: String, id: String, title: String) -> Unit
+    onNavigateToDetail: (kind: String, sourceId: String, id: String, title: String) -> Unit,
+    showBackButton: Boolean = true
 ) {
     val pluginManager: PluginManager = getKoin().get()
     val playerController: PlayerController = getKoin().get()
@@ -265,6 +271,15 @@ fun SearchScreen(
 
     val playerState by playerController.ui.collectAsState()
     val staged = rememberStagedPlayer(pluginManager, playerController, cachedMusicStore)
+
+    // 聚合同曲：主音源优先，其余按插件顺序；结果变化即登记候选供播放失败自动换源
+    var aggregate by rememberSaveable { mutableStateOf(true) }
+    var pickerTrack by remember { mutableStateOf<AggregatedTrack?>(null) }
+    val priority = remember(primarySource, plugins) {
+        listOfNotNull(primarySource.takeIf { it.isNotBlank() }) + plugins.map { it.id }
+    }
+    val aggregated = remember(songs, priority) { aggregateSongs(songs, priority) }
+    LaunchedEffect(aggregated) { SourceResolver.register(aggregated) }
 
     // 必须 remember 持有：普通局部变量每次重组重置为 null，旧搜索协程无法取消，
     // 多个搜索并发写结果产生竞态（结果互相覆盖 / loading 提前置 false）
@@ -533,7 +548,10 @@ fun SearchScreen(
                         .fillMaxWidth()
                         .padding(start = 4.dp, end = 16.dp, top = 8.dp, bottom = 4.dp)
                 ) {
-                    AnimatedBackIcon(visible = !inputFocused, onNavigateUp = onNavigateUp)
+                    AnimatedBackIcon(
+                        visible = showBackButton && !inputFocused,
+                        onNavigateUp = onNavigateUp
+                    )
                     // Material 3 搜索规范：清除 × 与加载态放框内 trailingIcon；
                     // 提交走键盘「搜索」键，无框外按钮
                     OutlinedTextField(
@@ -603,6 +621,21 @@ fun SearchScreen(
                     CategoryChip("专辑", selected = tab == 2) { tab = 2 }
                 }
 
+                if (tab == 0 && songs.isNotEmpty()) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 4.dp)
+                    ) {
+                        FilterChip(
+                            selected = aggregate,
+                            onClick = { aggregate = !aggregate },
+                            label = { Text("聚合同曲") }
+                        )
+                    }
+                }
+
                 // 搜索错误 + staged 播放失败合并展示
                 (error ?: staged.error)?.let {
                     Text(
@@ -649,7 +682,22 @@ fun SearchScreen(
                                     )
                                 }
                             )
-                            else -> SongResults(
+                            0 -> if (aggregate) AggregatedSongResults(
+                                tracks = aggregated,
+                                sourceLabels = sourceLabels,
+                                hasMore = songCursors.values.any { it.isNullOrBlank().not() },
+                                playerState = playerState,
+                                onLoadMore = ::loadMore,
+                                onPlay = { index ->
+                                    val i = songs.indexOf(aggregated.getOrNull(index)?.primary)
+                                    if (i >= 0) playOnline(i)
+                                },
+                                onOpenPicker = { pickerTrack = it },
+                                onLongPressSong = { actionsSong = it },
+                                loading = loading,
+                                actionsSong = actionsSong,
+                                onDismissActions = { actionsSong = null }
+                            ) else SongResults(
                                 results = songs,
                                 sourceLabels = sourceLabels,
                                 hasMore = songCursors.values.any { it.isNullOrBlank().not() },
@@ -668,6 +716,21 @@ fun SearchScreen(
 
             ResolvingIndicator(staged.resolving)
         }
+    }
+    pickerTrack?.let { track ->
+        SourcePickerSheet(
+            track = track,
+            sourceLabels = sourceLabels,
+            onPick = onPickSource@{
+                pickerTrack = null
+                staged.onStart = {
+                    focusManager.clearFocus()
+                    recordHistory()
+                }
+                staged.playAt(listOf(it), 0)
+            },
+            onDismiss = { pickerTrack = null }
+        )
     }
 }
 
@@ -811,7 +874,12 @@ private fun SongResults(
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(bottom = MiniPlayerBottomReserve)
+            contentPadding = PaddingValues(
+                start = 12.dp,
+                end = 12.dp,
+                bottom = MiniPlayerBottomReserve
+            ),
+            verticalArrangement = Arrangement.spacedBy(SongRowSegmentGap)
         ) {
         itemsIndexed(results, key = { _, it -> "${it.sourceId}:${it.rawId}" }) { index, song ->
             val mediaId = "${song.sourceId}:${song.rawId}"
@@ -827,10 +895,11 @@ private fun SongResults(
                         song.artists.joinToString(" / ").ifEmpty { null },
                         song.album
                     ).joinToString(" · "),
-                    durationMs = song.durationMs,
                     isCurrent = playerState.current?.mediaId == mediaId,
                     isPlaying = playerState.isPlaying && playerState.current?.mediaId == mediaId,
-                    onLongClick = { onLongPressSong(song) },
+                    index = index,
+                    count = results.size,
+                    onMoreClick = { onLongPressSong(song) },
                     onClick = { onPlay(index) },
                     trailing = {
                         Spacer(modifier = Modifier.width(8.dp))
@@ -845,7 +914,91 @@ private fun SongResults(
             listState = listState,
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(end = 20.dp, bottom = 164.dp)
+                .padding(end = 20.dp, bottom = 196.dp)
+        )
+    }
+}
+
+/** 聚合结果行：同曲多源合并为一行，右上角「N 源」可打开音源选择弹层。 */
+@Composable
+private fun AggregatedSongResults(
+    tracks: List<AggregatedTrack>,
+    sourceLabels: Map<String, String>,
+    hasMore: Boolean,
+    playerState: PlayerController.UiState,
+    loading: Boolean,
+    onLoadMore: () -> Unit,
+    onPlay: (Int) -> Unit,
+    onOpenPicker: (AggregatedTrack) -> Unit,
+    onLongPressSong: (Song) -> Unit = {},
+    actionsSong: Song? = null,
+    onDismissActions: () -> Unit = {}
+) {
+    if (tracks.isEmpty()) {
+        if (loading) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator()
+            }
+        } else {
+            EmptyHint("没有找到相关歌曲")
+        }
+        return
+    }
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    Box(modifier = Modifier.fillMaxSize()) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = 12.dp,
+                end = 12.dp,
+                bottom = MiniPlayerBottomReserve
+            ),
+            verticalArrangement = Arrangement.spacedBy(SongRowSegmentGap)
+        ) {
+            itemsIndexed(tracks, key = { _, it -> it.key }) { index, track ->
+                val song = track.primary
+                val mediaId = "${song.sourceId}:${song.rawId}"
+                SongActionsMenu(
+                    song = song,
+                    expanded = actionsSong == song,
+                    onDismiss = onDismissActions
+                ) {
+                    SongRow(
+                        title = track.title,
+                        artworkUrl = song.artworkUrl,
+                        subtitle = listOfNotNull(
+                            track.artist.ifEmpty { null },
+                            song.album
+                        ).joinToString(" · "),
+                        isCurrent = playerState.current?.mediaId == mediaId,
+                        isPlaying = playerState.isPlaying && playerState.current?.mediaId == mediaId,
+                        index = index,
+                        count = tracks.size,
+                        onMoreClick = { onLongPressSong(song) },
+                        onClick = { onPlay(index) },
+                        trailing = {
+                            Spacer(modifier = Modifier.width(8.dp))
+                            if (track.candidates.size > 1) {
+                                FilterChip(
+                                    selected = false,
+                                    onClick = { onOpenPicker(track) },
+                                    label = { Text("${track.candidates.size} 源") }
+                                )
+                            } else {
+                                SourceChip(sourceLabels[song.sourceId] ?: song.sourceId)
+                            }
+                        }
+                    )
+                }
+            }
+            loadMoreItem(hasMore, onLoadMore)
+        }
+        com.xmgo.music.presentation.shared_components.ScrollToTopButton(
+            listState = listState,
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 20.dp, bottom = 196.dp)
         )
     }
 }
@@ -888,7 +1041,7 @@ private fun ArtistResults(
             listState = listState,
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(end = 20.dp, bottom = 164.dp)
+                .padding(end = 20.dp, bottom = 196.dp)
         )
     }
 }
@@ -931,7 +1084,7 @@ private fun AlbumResults(
             listState = listState,
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(end = 20.dp, bottom = 164.dp)
+                .padding(end = 20.dp, bottom = 196.dp)
         )
     }
 }

@@ -30,6 +30,9 @@ interface RecentPlayDao {
     )
     fun observeRecentSongs(limit: Int = 100): Flow<List<RecentWithSong>>
 
+    @Query("SELECT COUNT(*) FROM recent_plays")
+    fun observeCount(): Flow<Int>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun recordPlay(entity: RecentPlayEntity)
 

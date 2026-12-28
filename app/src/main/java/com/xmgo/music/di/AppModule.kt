@@ -17,22 +17,32 @@ import org.koin.dsl.module
 val appModule = module {
     single { PluginManager(androidContext()) }
 
+    // 首启音源准备协调器（自动下载安装核心音源）
+    single { com.xmgo.music.plugin.setup.SourceSetupCoordinator(get()) }
+
     single { MusicDatabase.get(androidContext()) }
     single { get<MusicDatabase>().localSongDao() }
     single { get<MusicDatabase>().recentPlayDao() }
+    single { get<MusicDatabase>().playlistDao() }
+    single { get<MusicDatabase>().sourcePrefDao() }
+    single { com.xmgo.music.data.playlists.PlaylistRepository(get(), get()) }
+    single { com.xmgo.music.data.playlists.SourcePrefRepository(get()) }
+    single { com.xmgo.music.data.charts.ChartRepository() }
 
     single { MediaStoreRepository(androidContext(), get()) }
     single { com.xmgo.music.data.cache.CachedMusicStore(androidContext(), get()) }
     single { FavoritesStore(androidContext().dataStore) }
     single { com.xmgo.music.data.datastore.RecentStore(androidContext().dataStore) }
     single { com.xmgo.music.data.datastore.SearchHistoryStore(androidContext().dataStore) }
+    single { com.xmgo.music.data.datastore.EqualizerStore(androidContext().dataStore) }
+    single { com.xmgo.music.playback.EqualizerController(get()) }
     single { com.xmgo.music.presentation.screens.home.HomeContentStore() }
     single { com.xmgo.music.presentation.screens.online.OnlineDetailCache() }
     single { com.xmgo.music.presentation.screens.search.SearchPageCache() }
     single { com.xmgo.music.playback.PlaybackStateStore(androidContext()) }
     single { LyricsRepository(androidContext(), get(), get()) }
     single { com.xmgo.music.update.AppUpdater(androidContext()) }
-    single { PlayerController(androidContext(), get(), get(), get(), get(), get(), get()) }
+    single { PlayerController(androidContext(), get(), get(), get(), get(), get(), get(), get()) }
     single {
         com.xmgo.music.overlay.OverlayLyricManager(
             androidContext(),

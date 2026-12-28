@@ -188,6 +188,18 @@ class PluginManager(private val context: Context) {
         }
     }
 
+    /** 同步取目录（挂起）。首启自动装音源用；失败抛异常由调用方处理。 */
+    suspend fun catalogLatest(): List<com.xmgo.music.plugin.catalog.CatalogRelease> =
+        withContext(Dispatchers.IO) { pluginCatalog.loadLatest() }
+
+    /** 下载 .qplug 到指定文件（阻塞 IO）。首启自动装音源用。 */
+    suspend fun downloadRelease(release: com.xmgo.music.plugin.catalog.CatalogRelease, dest: File) {
+        withContext(Dispatchers.IO) { pluginCatalog.download(release, dest) }
+    }
+
+    /** 应用的缓存目录（装插件时放临时文件）。 */
+    fun cacheDir(): File = context.cacheDir
+
     /** 从目录下载并安装（应用级 scope），结果回主线程。 */
     fun installFromRelease(
         release: com.xmgo.music.plugin.catalog.CatalogRelease,

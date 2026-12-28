@@ -56,17 +56,12 @@ fun Nav() {
             android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_SHORT).show()
         }
     }
-    // 首启音源配置（复刻 qplayer）：无插件且未选「只用本地」时弹出，装好/确认后不再弹
+    // 首启音源准备：自动下载并安装核心音源，装好直接进应用。
+    // 参考项目（myMusic）的音源是内置的，首启即开箱可用；我方走插件制，
+    // 等价做法就是首启先把音源装好，用户不用逐个勾选。
     var setupAck by com.xmgo.music.data.datastore.rememberPluginSetupAck()
     var setupHandled by remember { androidx.compose.runtime.mutableStateOf(false) }
-    if (!setupAck && !setupHandled && pluginManager.plugins.isEmpty()) {
-        com.xmgo.music.presentation.shared_components.PluginSetupDialog(
-            onDone = {
-                setupAck = true
-                setupHandled = true
-            }
-        )
-    }
+    val showSetup = !setupAck && !setupHandled && pluginManager.plugins.isEmpty()
     // 媒体通知权限（播放服务通知栏控制）：等首启音源配置处理完再请求，
     // 避免与配置弹窗同屏叠加（错峰，一次只打扰一件事）
     val notifLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
@@ -106,6 +101,7 @@ fun Nav() {
                         onNavigateToSettings = {
                             backStack.navigate(Screen.Settings)
                         },
+                        onNavigateTo = backStack::navigate,
                         onNavigateToDetail = { kind, sourceId, id, title ->
                             backStack.navigate(Screen.OnlineDetail(kind, sourceId, id, title))
                         }
@@ -150,6 +146,38 @@ fun Nav() {
                     )
                 }
 
+                entry<Screen.Playlists>(
+                    metadata = screenTransitionMetadata
+                ) {
+                    com.xmgo.music.presentation.screens.playlists.PlaylistsScreen(
+                        onNavigateUp = backStack::navigateBack,
+                        onOpenPlaylist = { backStack.navigate(Screen.PlaylistDetail(it)) },
+                        showBackButton = backStack.size > 1
+                    )
+                }
+
+                entry<Screen.OnlinePlaylists>(
+                    metadata = screenTransitionMetadata
+                ) {
+                    com.xmgo.music.presentation.screens.online.OnlinePlaylistsScreen(
+                        onOpenPlaylist = { sourceId, playlist ->
+                            backStack.navigate(
+                                Screen.OnlineDetail("playlist", sourceId, playlist.id, playlist.name)
+                            )
+                        }
+                    )
+                }
+
+                entry<Screen.PlaylistDetail>(
+                    metadata = screenTransitionMetadata
+                ) { entry ->
+                    com.xmgo.music.presentation.screens.playlists.PlaylistDetailScreen(
+                        playlistId = entry.playlistId,
+                        onNavigateUp = backStack::navigateBack,
+                        onDeleted = { backStack.navigateBack() }
+                    )
+                }
+
                 entry<Screen.CloudMusic>(
                     metadata = screenTransitionMetadata
                 ) {
@@ -172,7 +200,16 @@ fun Nav() {
                         onNavigateUp = backStack::navigateBack,
                         onNavigateToDetail = { kind, sourceId, id, title ->
                             backStack.navigate(Screen.OnlineDetail(kind, sourceId, id, title))
-                        }
+                        },
+                        showBackButton = backStack.size > 1
+                    )
+                }
+
+                entry<Screen.Library>(
+                    metadata = screenTransitionMetadata
+                ) {
+                    com.xmgo.music.presentation.screens.library.LibraryScreen(
+                        onNavigate = backStack::navigate
                     )
                 }
 
@@ -201,6 +238,30 @@ fun Nav() {
                     )
                 }
 
+                entry<Screen.Equalizer>(
+                    metadata = screenTransitionMetadata
+                ) {
+                    com.xmgo.music.presentation.screens.settings.EqualizerScreen(
+                        onNavigateUp = backStack::navigateBack
+                    )
+                }
+
+                entry<Screen.SourcePreference>(
+                    metadata = screenTransitionMetadata
+                ) {
+                    com.xmgo.music.presentation.screens.settings.SourcePreferenceScreen(
+                        onNavigateUp = backStack::navigateBack
+                    )
+                }
+
+                entry<Screen.LxSources>(
+                    metadata = screenTransitionMetadata
+                ) {
+                    com.xmgo.music.presentation.screens.settings.LxSourcesScreen(
+                        onNavigateUp = backStack::navigateBack
+                    )
+                }
+
                 entry<Screen.Plugins>(
                     metadata = screenTransitionMetadata
                 ) {
@@ -223,9 +284,27 @@ fun Nav() {
         // 不走 Nav entry——弹窗与页面共存，关闭无重组空档
         var showPlayer by remember { mutableStateOf(false) }
 
-        // 悬浮播放模块：仅首页与音乐列表页显示（搜索/设置等次级页面不显示）
+        // 底部四 tab：仅在根 tab 页面显示，进入二级页自动隐藏
+        val showTabs = backStack.lastOrNull() in TabRootScreens
+        if (showTabs) {
+            Box(modifier = Modifier.align(Alignment.BottomCenter)) {
+                BottomTabBar(
+                    current = backStack.lastOrNull() as? Screen,
+                    onSelect = { target ->
+                        if (backStack.lastOrNull() != target) {
+                            backStack.clear()
+                            backStack.add(target)
+                        }
+                    }
+                )
+            }
+        }
+
+        // 悬浮播放模块：首页与音乐列表页显示；有 tab 栏时抬到其上方
         val showMiniPlayer = when (backStack.lastOrNull()) {
             Screen.Home,
+            Screen.Playlists,
+            Screen.Library,
             Screen.Local,
             Screen.Recent,
             Screen.Favorites,
@@ -240,7 +319,7 @@ fun Nav() {
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(bottom = 56.dp)
+                    .padding(bottom = if (showTabs) 84.dp else 56.dp)
                     .navigationBarsPadding()
             ) {
                 MiniPlayer(
@@ -286,6 +365,16 @@ fun Nav() {
         ) {
             PlayerScreen(
                 onNavigateUp = { showPlayer = false }
+            )
+        }
+        // 首启音源准备页：盖在所有页面之上（准备期间不让用户进首页看到空音源）
+        if (showSetup) {
+            com.xmgo.music.presentation.screens.setup.SourceSetupScreen(
+                coordinator = org.koin.compose.koinInject<com.xmgo.music.plugin.setup.SourceSetupCoordinator>(),
+                onFinished = {
+                    setupAck = true
+                    setupHandled = true
+                }
             )
         }
     }

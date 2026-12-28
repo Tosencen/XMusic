@@ -122,9 +122,18 @@ class LyricsRepository(
         artist: String?
     ): Lyrics? {
         if (':' !in mediaId) return null
-        val sourceId = mediaId.substringBefore(':')
-        val rawId = mediaId.substringAfter(':')
+        var sourceId = mediaId.substringBefore(':')
+        var rawId = mediaId.substringAfter(':')
         if (sourceId.isEmpty() || rawId.isEmpty()) return null
+
+        // 落雪伪音源（sourceId = lx）：落雪只管取流不管歌词，
+        // 回到原平台查（rawId 里存着原曲的插件 sourceId 与平台歌曲 id）。
+        if (sourceId == com.xmgo.music.data.lx.LX_SOURCE_ID) {
+            val entry = com.xmgo.music.data.lx.LxStream.parse(rawId) ?: return null
+            sourceId = entry.originSourceId
+            rawId = entry.originRawId
+            if (sourceId.isEmpty() || rawId.isEmpty()) return null
+        }
 
         // 1) 本源优先：rawId 直查，不联网搜索
         val own = runCatching {

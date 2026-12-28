@@ -20,13 +20,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import com.xmgo.music.playback.CloudSourceManager
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Equalizer
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.ManageAccounts
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -80,6 +84,13 @@ fun SettingsScreen(
                     topDp = 6.dp,
                     bottomDp = 6.dp,
                     onClick = { onNavigate(Screen.Recent) }
+                )
+                XmsSettingsItem(
+                    icon = Icons.Rounded.PlaylistAdd,
+                    title = stringResource(R.string.playlists),
+                    topDp = 6.dp,
+                    bottomDp = 6.dp,
+                    onClick = { onNavigate(Screen.Playlists) }
                 )
                 XmsSettingsItem(
                     icon = Icons.Rounded.Download,
@@ -167,15 +178,52 @@ fun SettingsScreen(
             }
         }
 
+        SettingsWithTitle(title = R.string.playback) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                XmsSettingsItem(
+                    icon = Icons.Rounded.Equalizer,
+                    title = stringResource(R.string.equalizer),
+                    description = stringResource(R.string.equalizer_desc),
+                    topDp = 24.dp,
+                    bottomDp = 6.dp,
+                    onClick = { onNavigate(Screen.Equalizer) }
+                )
+                XmsSettingsItem(
+                    icon = Icons.Rounded.GraphicEq,
+                    title = stringResource(R.string.preferred_source),
+                    description = stringResource(R.string.preferred_source_desc),
+                    topDp = 6.dp,
+                    bottomDp = 24.dp,
+                    onClick = { onNavigate(Screen.SourcePreference) }
+                )
+            }
+        }
+
         SettingsWithTitle(title = R.string.plugins) {
-            XmsSettingsItem(
-                icon = Icons.Rounded.Extension,
-                title = stringResource(R.string.plugins),
-                description = stringResource(R.string.plugins_desc),
-                topDp = 24.dp,
-                bottomDp = 24.dp,
-                onClick = { onNavigate(Screen.Plugins) }
-            )
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                XmsSettingsItem(
+                    icon = Icons.Rounded.Extension,
+                    title = stringResource(R.string.plugins),
+                    description = stringResource(R.string.plugins_desc),
+                    topDp = 24.dp,
+                    bottomDp = 6.dp,
+                    onClick = { onNavigate(Screen.Plugins) }
+                )
+                XmsSettingsItem(
+                    icon = Icons.Rounded.Link,
+                    title = stringResource(R.string.lx_sources),
+                    description = stringResource(R.string.lx_sources_desc),
+                    topDp = 6.dp,
+                    bottomDp = 24.dp,
+                    onClick = { onNavigate(Screen.LxSources) }
+                )
+            }
         }
 
         SettingsWithTitle(title = R.string.about) {

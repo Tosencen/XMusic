@@ -102,7 +102,7 @@ import kotlin.math.roundToInt
  * 与 ScrollToTopButton 用的 164.dp 不同：那个是把圆形按钮**整体**抬到胶囊之上，
  * 这里只要内容不被遮即可，不必留那么大空档。
  */
-val MiniPlayerBottomReserve = 136.dp
+val MiniPlayerBottomReserve = 168.dp
 
 /**
  * 悬浮胶囊迷你播放模块（仅首页与音乐列表页显示）：

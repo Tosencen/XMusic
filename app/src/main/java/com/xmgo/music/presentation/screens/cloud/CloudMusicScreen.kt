@@ -26,7 +26,12 @@ import com.xmgo.music.playback.CloudStream
 import com.xmgo.music.playback.CloudTrack
 import com.xmgo.music.playback.PlayerController
 import com.xmgo.music.playback.toMediaItem
+import com.xmgo.music.data.playlists.PlaylistAnchor
 import com.xmgo.music.presentation.shared_components.MiniPlayerBottomReserve
+import com.xmgo.music.presentation.shared_components.SongActionsMenu
+import com.xmgo.music.presentation.shared_components.SongRow
+import com.xmgo.music.presentation.shared_components.SongRowSegmentGap
+import com.xmgo.music.presentation.shared_components.toPlaylistAnchor
 import kotlinx.coroutines.launch
 import org.koin.compose.getKoin
 
@@ -58,6 +63,7 @@ fun CloudMusicScreen(
         if (i < 0) -1 else foldersInList.size + i
     }
     var locatePulse by remember { mutableStateOf(false) }
+    var actionsAnchor by remember { mutableStateOf<PlaylistAnchor?>(null) }
 
     /**
      * 起播：网盘直链是懒解析（见 [com.xmgo.music.playback.CloudResolvingDataSource]），
@@ -111,7 +117,7 @@ fun CloudMusicScreen(
         floatingActionButton = {
             androidx.compose.foundation.layout.Column(
                 horizontalAlignment = Alignment.End,
-                modifier = Modifier.padding(bottom = 164.dp)
+                modifier = Modifier.padding(bottom = 196.dp)
             ) {
                 com.xmgo.music.presentation.shared_components.ScrollToCurrentButton(
                     listState = listState,
@@ -209,7 +215,12 @@ fun CloudMusicScreen(
                     LazyColumn(
                         state = listState,
                         // 悬浮 MiniPlayer 会挡住列表底部，滚动到底时最后一项必须能完整露出
-                        contentPadding = PaddingValues(bottom = MiniPlayerBottomReserve)
+                        contentPadding = PaddingValues(
+                            start = 12.dp,
+                            end = 12.dp,
+                            bottom = MiniPlayerBottomReserve
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(SongRowSegmentGap)
                     ) {
                         // 文件夹（下钻）
                         items(folders.size) { i ->
@@ -218,15 +229,17 @@ fun CloudMusicScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .heightIn(min = 64.dp)
+                                    .clip(
+                                        com.xmgo.music.presentation.shared_components
+                                            .songRowSegmentShape(i, folders.size + tracks.size)
+                                    )
+                                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
                                     .clickable {
                                         scope.launch { CloudScanManager.scanFolder(folder.fileId, folder.name) }
                                     }
-                                    // 14dp padding + 40dp 图标容器 = 68dp 行高，
-                                    // 与歌曲行、本地 SongRow 齐平（原先 46dp 明显偏矮）
-                                    .padding(horizontal = 16.dp, vertical = 14.dp)
+                                    .padding(horizontal = 12.dp, vertical = 8.dp)
                             ) {
-                                // 图标套浅底容器：视觉锚点更强，一眼区分「文件夹」和「文件」；
-                                // 裸图标放大到 28dp 会比 15sp 文字突出、比例失衡
                                 Box(
                                     contentAlignment = Alignment.Center,
                                     modifier = Modifier
@@ -257,97 +270,32 @@ fun CloudMusicScreen(
                                 )
                             }
                         }
-                        // 音频文件
+                        // 音频文件（统一 SongRow + 三点菜单）
                         itemsIndexed(tracks) { index, track ->
-                            CloudTrackRow(
-                                track = track,
-                                index = index,
-                                isCurrent = CloudStream.mediaIdOf(track) == currentMediaId,
-                                highlightPulse = locatePulse,
-                                onClick = { playFrom(tracks, index) }
-                            )
+                            val mediaId = CloudStream.mediaIdOf(track)
+                            val anchor = track.toPlaylistAnchor()
+                            SongActionsMenu(
+                                anchor = anchor,
+                                expanded = actionsAnchor?.mediaId == mediaId,
+                                onDismiss = { actionsAnchor = null }
+                            ) {
+                                SongRow(
+                                    title = track.name.substringBeforeLast('.'),
+                                    subtitle = "${track.sourceType.displayName} · ${formatSize(track.size)}",
+                                    isCurrent = mediaId == currentMediaId,
+                                    highlightPulse = locatePulse,
+                                    isPlaying = playerState.isPlaying && mediaId == currentMediaId,
+                                    index = folders.size + index,
+                                    count = folders.size + tracks.size,
+                                    onMoreClick = { actionsAnchor = anchor },
+                                    onClick = { playFrom(tracks, index) }
+                                )
+                            }
                         }
                     }
                     }
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun CloudTrackRow(
-    track: CloudTrack,
-    index: Int,
-    isCurrent: Boolean = false,
-    highlightPulse: Boolean = false,
-    onClick: () -> Unit
-) {
-    // 正在播放行的底色：平时 0.45，被定位时闪两下提醒（与 SongRow 同一套）
-    val currentBgAlpha = remember { Animatable(0.45f) }
-    LaunchedEffect(highlightPulse) {
-        if (highlightPulse && isCurrent) {
-            repeat(2) {
-                currentBgAlpha.animateTo(0.95f, tween(170))
-                currentBgAlpha.animateTo(0.45f, tween(170))
-            }
-        }
-    }
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .fillMaxWidth()
-            .then(
-                if (isCurrent) {
-                    Modifier
-                        .padding(horizontal = 8.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(
-                            MaterialTheme.colorScheme.secondaryContainer
-                                .copy(alpha = currentBgAlpha.value)
-                        )
-                } else {
-                    Modifier
-                }
-            )
-            .clickable(onClick = onClick)
-            // 10dp padding + 约 48dp 内容（标题+大小+来源 chip）= 68dp 行距，
-            // 与本地 SongRow、文件夹行齐平。**不要动这个值**：
-            // 实测加到 14dp 会让行距变成 76dp，反而偏离 SongRow 的 68dp
-            .padding(horizontal = 16.dp, vertical = 10.dp)
-    ) {
-        Text(
-            text = (index + 1).toString().padStart(2, '0'),
-            fontSize = 13.sp,
-            color = if (isCurrent) MaterialTheme.colorScheme.primary
-            else MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.width(32.dp)
-        )
-        Column(Modifier.weight(1f)) {
-            Text(
-                text = track.name.substringBeforeLast('.'),
-                fontSize = 15.sp,
-                color = if (isCurrent) MaterialTheme.colorScheme.primary
-                else MaterialTheme.colorScheme.onSurface,
-                maxLines = 1
-            )
-            Text(
-                text = formatSize(track.size),
-                fontSize = 12.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        // 来源 chip
-        Surface(
-            shape = MaterialTheme.shapes.small,
-            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.1f)
-        ) {
-            Text(
-                text = track.sourceType.displayName.take(2),
-                fontSize = 10.sp,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-            )
         }
     }
 }

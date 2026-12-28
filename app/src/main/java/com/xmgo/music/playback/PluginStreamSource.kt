@@ -1,6 +1,7 @@
 package com.xmgo.music.playback
 
 import android.net.Uri
+import android.util.Log
 import androidx.media3.common.C
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.BaseDataSource
@@ -10,6 +11,8 @@ import com.xmgo.music.plugin.PluginManager
 import com.xmgo.music.plugin.model.Song
 import kotlinx.coroutines.runBlocking
 import java.io.IOException
+
+private const val TAG = "PluginStreamSource"
 
 /**
  * 插件曲目的懒解析（占位 URI → 播到哪首才换真链接），对齐 [CloudStream] 的做法。
@@ -119,12 +122,50 @@ private class PluginResolvingDataSource(
             val mediaId = "$sourceId:$rawId"
             val song = SongStore.get(mediaId)
                 ?: throw IOException("插件曲目未登记，无法解析流地址: $mediaId")
+
+            // 落雪伪音源：sourceId == "lx"，rawId 编码了「哪个落雪脚本 + 哪个平台 + 原曲 id」。
+            // 它不经过插件，直接问落雪脚本要直链。
+            if (sourceId == com.xmgo.music.data.lx.LX_SOURCE_ID) {
+                val lx = com.xmgo.music.data.lx.LxStream.parse(rawId)
+                    ?: throw IOException("落雪音源条目格式错误: $rawId")
+                val resolved = runCatching {
+                    runBlocking {
+                        com.xmgo.music.data.lx.LxSources.resolveWith(
+                            recordId = lx.recordId,
+                            platform = lx.platform,
+                            song = song.copy(sourceId = lx.originSourceId, rawId = lx.originRawId)
+                        )
+                    }
+                }.getOrElse { t ->
+                    throw IOException("落雪音源取流失败: ${t.message}", t)
+                }
+                if (resolved == null) throw IOException("落雪音源取流失败: 未返回播放地址")
+                spec = dataSpec.buildUpon().setUri(resolved.url).build()
+                val totalBytes = delegate.open(spec)
+                opened = true
+                transferStarted(dataSpec)
+                return totalBytes
+            }
+
             val stream = try {
                 // 与 CloudResolvingDataSource 一致：open() 是阻塞点，
                 // 插件 resolveStream 是 suspend，这里用 runBlocking 等结果
                 runBlocking { pluginManager.providerFor(sourceId).resolveStream(song) }
             } catch (t: Throwable) {
-                throw IOException("解析插件流地址失败: ${t.message}", t)
+                // 插件自身取流失败（VIP 限制、风控、接口变更）时，落雪音源作为备选线路接手：
+                // 落雪脚本自带独立解析路径，正是为绕开这类限制而存在。
+                val lxUrl = runCatching {
+                    runBlocking { com.xmgo.music.data.lx.LxSources.resolve(song) }?.url
+                }.getOrNull()
+                if (lxUrl.isNullOrBlank()) {
+                    throw IOException("解析插件流地址失败: ${t.message}", t)
+                }
+                Log.i(TAG, "plugin stream failed, resolved via LX source: ${t.message}")
+                spec = dataSpec.buildUpon().setUri(lxUrl).build()
+                val totalBytes = delegate.open(spec)
+                opened = true
+                transferStarted(dataSpec)
+                return totalBytes
             }
             if (stream.url.isEmpty()) throw IOException("解析插件流地址失败: 空 URL")
             // 防盗链头（B 站要 Referer/UA）**直接写进 spec**，不走 StreamHeaders：

@@ -1,5 +1,6 @@
 package com.xmgo.music.presentation.screens.favorites
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -41,6 +42,7 @@ import com.xmgo.music.presentation.shared_components.MiniPlayerBottomReserve
 import com.xmgo.music.presentation.shared_components.ResolvingIndicator
 import com.xmgo.music.presentation.shared_components.SongActionsMenu
 import com.xmgo.music.presentation.shared_components.SongRow
+import com.xmgo.music.presentation.shared_components.SongRowSegmentGap
 import com.xmgo.music.presentation.shared_components.rememberStagedPlayer
 import kotlinx.coroutines.launch
 import org.koin.compose.getKoin
@@ -81,7 +83,7 @@ fun FavoritesScreen(onNavigateUp: () -> Unit) {
         floatingActionButton = {
             com.xmgo.music.presentation.shared_components.ScrollToTopButton(
                 listState = listState,
-                modifier = Modifier.padding(bottom = 164.dp)
+                modifier = Modifier.padding(bottom = 196.dp)
             )
         }
     ) { padding ->
@@ -99,7 +101,12 @@ fun FavoritesScreen(onNavigateUp: () -> Unit) {
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(padding),
-                    contentPadding = PaddingValues(bottom = MiniPlayerBottomReserve)
+                    contentPadding = PaddingValues(
+                        start = 12.dp,
+                        end = 12.dp,
+                        bottom = MiniPlayerBottomReserve
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(SongRowSegmentGap)
                 ) {
                     itemsIndexed(
                         favorites,
@@ -118,11 +125,12 @@ fun FavoritesScreen(onNavigateUp: () -> Unit) {
                                     song.artists.joinToString(" / ").ifEmpty { null },
                                     song.album
                                 ).joinToString(" · "),
-                                durationMs = song.durationMs,
                                 isCurrent = playerState.current?.mediaId == mediaId,
                                 isPlaying = playerState.isPlaying &&
                                     playerState.current?.mediaId == mediaId,
-                                onLongClick = { actionsSong = song },
+                                index = index,
+                                count = favorites.size,
+                                onMoreClick = { actionsSong = song },
                                 onClick = { staged.playAt(favorites, index) },
                                 trailing = {
                                     IconButton(

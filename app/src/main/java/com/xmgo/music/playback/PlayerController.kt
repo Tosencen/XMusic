@@ -48,7 +48,8 @@ class PlayerController(
     private val recentStore: RecentStore,
     private val lyricsRepository: LyricsRepository,
     private val cachedMusicStore: CachedMusicStore,
-    private val pluginManager: com.xmgo.music.plugin.PluginManager
+    private val pluginManager: com.xmgo.music.plugin.PluginManager,
+    private val equalizerController: EqualizerController
 ) {
     data class UiState(
         val connected: Boolean = false,
@@ -104,6 +105,10 @@ class PlayerController(
     private val mainExecutor = Executor { it.run() }
 
     private val playerListener = object : Player.Listener {
+        override fun onAudioSessionIdChanged(audioSessionId: Int) {
+            equalizerController.attach(audioSessionId)
+        }
+
         override fun onEvents(player: Player, events: Player.Events) {
             syncFromPlayer()
             persist()
@@ -111,6 +116,7 @@ class PlayerController(
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 mediaItem?.let { item ->
+                    SourceResolver.clearFailed(item.mediaId)
                     ArtworkSeed.extract(context, item.mediaMetadata.artworkUri)
                     scope.launch { recordRecent(item) }
                     // 歌词预取防抖：每次 transition 都预取会让连按下一首时
@@ -188,6 +194,7 @@ class PlayerController(
                     val c = f.get()
                     controller = c
                     c.addListener(playerListener)
+                    equalizerController.attach(c.audioSessionId)
                     c.currentMediaItem?.let { ArtworkSeed.extract(context, it.mediaMetadata.artworkUri) }
                     restored = false
                     scope.launch { restoreIfNeeded() }
@@ -288,16 +295,46 @@ class PlayerController(
             val item = runCatching {
                 song.toMediaItem(cachedMusicStore)
             }.getOrNull() ?: return@launch
+            playNextItem(item)
+        }
+    }
+
+    /** 插入任意来源的 MediaItem 到当前曲之后（本地 / 插件 / 网盘通用）。 */
+    fun playNextItem(item: MediaItem) {
+        val c = controller ?: return
+        if (c.mediaItemCount == 0) {
+            playQueue(listOf(item))
+        } else {
+            val idx = (c.currentMediaItemIndex + 1).coerceAtMost(c.mediaItemCount)
+            Log.d("PlayerController", "playNext insert@$idx ${item.mediaId}")
+            c.addMediaItems(idx, listOf(item))
+            syncFromPlayer()
+            persist()
+        }
+    }
+
+    /**
+     * 换源：把当前队列项替换为另一音源的同一首歌，并从当前进度续播。
+     * 队列为空时直接起播。
+     */
+    fun switchCurrentSource(song: com.xmgo.music.plugin.model.Song) {
+        scope.launch {
             val c = controller ?: return@launch
+            val item = runCatching { song.toMediaItem(cachedMusicStore) }.getOrNull() ?: return@launch
             if (c.mediaItemCount == 0) {
                 playQueue(listOf(item))
-            } else {
-                val idx = (c.currentMediaItemIndex + 1).coerceAtMost(c.mediaItemCount)
-                Log.d("PlayerController", "playNext insert@$idx ${item.mediaId}")
-                c.addMediaItems(idx, listOf(item))
-                syncFromPlayer()
-                persist()
+                return@launch
             }
+            val index = c.currentMediaItemIndex
+            if (index !in 0 until c.mediaItemCount) return@launch
+            val position = c.currentPosition.coerceAtLeast(0)
+            runCatching { pluginManager.invalidateStream(song.sourceId, song.rawId) }
+            c.replaceMediaItem(index, item)
+            c.seekTo(index, position)
+            c.prepare()
+            c.play()
+            syncFromPlayer()
+            persist()
         }
     }
 
@@ -613,7 +650,29 @@ class PlayerController(
         val song = item.toSongOrNull() ?: return // 本地歌无从重解析
         val now = System.currentTimeMillis()
         if (item.mediaId == lastRetryMediaId && now - lastRetryAt < 30_000) {
-            // 重试过仍失败：跳下一首，别把播放卡死在这首上
+            // 同曲重解析无效：先看有没有登记的其它音源可自动换源
+            val alternative = SourceResolver.nextCandidate(item.mediaId)
+            if (alternative != null) {
+                SourceResolver.markFailed(item.mediaId)
+                val altId = PluginStream.mediaIdOf(alternative)
+                val position = c.currentPosition.coerceAtLeast(0)
+                val shouldPlay = c.playWhenReady
+                Log.w("PlayerController", "播放失败(${error.errorCode}) 自动换源 ${item.mediaId} → $altId")
+                scope.launch {
+                    runCatching { pluginManager.invalidateStream(alternative.sourceId, alternative.rawId) }
+                    val fresh = runCatching {
+                        alternative.toMediaItem(cachedMusicStore)
+                    }.getOrNull() ?: return@launch
+                    val cc = controller ?: return@launch
+                    if (cc.currentMediaItemIndex != index) return@launch
+                    cc.replaceMediaItem(index, fresh)
+                    cc.seekTo(index, position)
+                    cc.prepare()
+                    if (shouldPlay) cc.play()
+                }
+                return
+            }
+            // 没有可用候选：跳下一首，别把播放卡死在这首上
             Log.w("PlayerController", "播放失败(${error.errorCode}) 重试无效，跳下一首 ${item.mediaId}")
             if (c.hasNextMediaItem()) {
                 c.seekToNextMediaItem()
@@ -719,6 +778,12 @@ class PlayerController(
                 mediaId.removePrefix("local:").toLongOrNull()?.let {
                     recentPlayDao.recordPlay(RecentPlayEntity(songId = it))
                 }
+            }
+        } else if (CloudStream.isCloudMediaId(mediaId)) {
+            val parts = mediaId.removePrefix("cloud/").split("/", limit = 2)
+            if (parts.size == 2) {
+                val title = item.mediaMetadata.title?.toString()?.ifBlank { null } ?: parts[1]
+                runCatching { recentStore.recordCloud(parts[0].uppercase(), parts[1], title) }
             }
         } else if (mediaId.contains(':')) {
             item.toSongOrNull()?.let { song ->

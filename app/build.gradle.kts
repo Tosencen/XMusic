@@ -16,8 +16,8 @@ android {
         applicationId = "com.xmgo.music"
         minSdk = 26
         targetSdk = 37
-        versionCode = 10
-        versionName = "1.1.8"
+        versionCode = 11
+        versionName = "1.1.9"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -122,6 +122,9 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
 
     implementation(libs.rhino)
+    // 落雪自定义音源：洛雪脚本普遍使用 async/await，Rhino 不支持该语法（实测解析即报错），
+    // 故沙箱运行时单独用 QuickJS。
+    implementation(libs.quickjs.android)
     implementation(libs.okhttp)
     implementation(libs.zxing)
     implementation(libs.androidx.security.crypto)

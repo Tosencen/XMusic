@@ -73,6 +73,7 @@ import com.xmgo.music.presentation.shared_components.ResolvingIndicator
 import com.xmgo.music.presentation.shared_components.SkeletonBlock
 import com.xmgo.music.presentation.shared_components.SongActionsMenu
 import com.xmgo.music.presentation.shared_components.SongRow
+import com.xmgo.music.presentation.shared_components.SongRowSegmentGap
 import com.xmgo.music.presentation.shared_components.rememberSkeletonPulse
 import com.xmgo.music.presentation.shared_components.rememberStagedPlayer
 import com.xmgo.music.presentation.shared_components.stableKeys
@@ -197,7 +198,7 @@ fun OnlineDetailScreen(
         floatingActionButton = {
             androidx.compose.foundation.layout.Column(
                 horizontalAlignment = Alignment.End,
-                modifier = Modifier.padding(bottom = 164.dp)
+                modifier = Modifier.padding(bottom = 196.dp)
             ) {
                 com.xmgo.music.presentation.shared_components.ScrollToCurrentButton(
                     listState = listState,
@@ -268,7 +269,15 @@ fun OnlineDetailScreen(
                     val songKeys = remember(d.songs) { stableKeys(d.songs) { it.id } }
                     val batch = batchProgress
                     val runningMine = batch != null && batch.mediaIds.any { it in myMediaIds }
-                    LazyColumn(state = listState, contentPadding = PaddingValues(bottom = MiniPlayerBottomReserve)) {
+                    LazyColumn(
+                        state = listState,
+                        contentPadding = PaddingValues(
+                            start = 12.dp,
+                            end = 12.dp,
+                            bottom = MiniPlayerBottomReserve
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(SongRowSegmentGap)
+                    ) {
                         item {
                             CollectionHeader(
                                 detail = d,
@@ -313,12 +322,13 @@ fun OnlineDetailScreen(
                                             song.artists.joinToString(" / ").ifEmpty { null },
                                             song.album
                                         ).joinToString(" · "),
-                                        durationMs = song.durationMs,
                                         isCurrent = playerState.current?.mediaId == mediaId,
                                         highlightPulse = locatePulse,
                                         isPlaying = playerState.isPlaying &&
                                             playerState.current?.mediaId == mediaId,
-                                        onLongClick = { actionsSong = song },
+                                        index = index,
+                                        count = d.songs.size,
+                                        onMoreClick = { actionsSong = song },
                                         onClick = { staged.playAt(d.songs, index) }
                                     )
                                 }

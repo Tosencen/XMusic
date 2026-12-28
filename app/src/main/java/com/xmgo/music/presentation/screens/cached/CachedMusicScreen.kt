@@ -79,7 +79,11 @@ import com.xmgo.music.playback.PlayerController
 import com.xmgo.music.plugin.PluginManager
 import com.xmgo.music.presentation.shared_components.EmptyState
 import com.xmgo.music.presentation.shared_components.MiniPlayerBottomReserve
+import com.xmgo.music.data.playlists.PlaylistAnchor
+import com.xmgo.music.presentation.shared_components.SongActionsMenu
 import com.xmgo.music.presentation.shared_components.SongRow
+import com.xmgo.music.presentation.shared_components.SongRowSegmentGap
+import com.xmgo.music.presentation.shared_components.toPlaylistAnchor
 import com.xmgo.music.presentation.shared_components.rememberStagedPlayer
 import kotlinx.coroutines.launch
 import org.koin.compose.getKoin
@@ -117,6 +121,8 @@ fun CachedMusicScreen(onNavigateUp: () -> Unit) {
     )
     // 长按自建分组 chip 弹出的操作菜单
     var chipMenuGroupId by remember { mutableStateOf<String?>(null) }
+    // 行尾三点菜单当前锚点
+    var actionsAnchor by remember { mutableStateOf<PlaylistAnchor?>(null) }
 
     // 待确认删除
     var pendingRemoveOne by remember { mutableStateOf<CachedSongEntry?>(null) }
@@ -230,7 +236,7 @@ fun CachedMusicScreen(onNavigateUp: () -> Unit) {
             // 多选模式隐藏：底部视觉让位给列表上方的操作栏
             androidx.compose.foundation.layout.Column(
                 horizontalAlignment = Alignment.End,
-                modifier = Modifier.padding(bottom = 164.dp)
+                modifier = Modifier.padding(bottom = 196.dp)
             ) {
                 com.xmgo.music.presentation.shared_components.ScrollToCurrentButton(
                     listState = listState,
@@ -314,59 +320,73 @@ fun CachedMusicScreen(onNavigateUp: () -> Unit) {
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(bottom = MiniPlayerBottomReserve)
+                    contentPadding = PaddingValues(
+                        start = 12.dp,
+                        end = 12.dp,
+                        bottom = MiniPlayerBottomReserve
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(SongRowSegmentGap)
                 ) {
                     itemsIndexed(displayEntries, key = { _, it -> FavoritesStore.mediaIdOf(it.song) }) { index, entry ->
                         val song = entry.song
                         val mediaId = FavoritesStore.mediaIdOf(song)
                         val cachePct = progress[mediaId]
+                        val anchor = song.toPlaylistAnchor()
 
                         val row: @Composable () -> Unit = {
-                            SongRow(
-                                title = song.name,
-                                artworkUrl = song.artworkUrl,
-                                subtitle = listOfNotNull(
-                                    song.artists.joinToString(" / ").ifEmpty { null },
-                                    song.album
-                                ).joinToString(" · "),
-                                durationMs = song.durationMs,
-                                showDuration = !inMultiSelect,
-                                isCurrent = playerState.current?.mediaId == mediaId,
-                                highlightPulse = locatePulse,
-                                isPlaying = playerState.isPlaying &&
-                                    playerState.current?.mediaId == mediaId,
-                                onClick = {
-                                    if (inMultiSelect) {
-                                        selection = if (mediaId in selected) {
-                                            selected - mediaId
+                            SongActionsMenu(
+                                anchor = anchor,
+                                expanded = !inMultiSelect && actionsAnchor?.mediaId == mediaId,
+                                onDismiss = { actionsAnchor = null }
+                            ) {
+                                SongRow(
+                                    title = song.name,
+                                    artworkUrl = song.artworkUrl,
+                                    subtitle = listOfNotNull(
+                                        song.artists.joinToString(" / ").ifEmpty { null },
+                                        song.album
+                                    ).joinToString(" · "),
+                                    isCurrent = playerState.current?.mediaId == mediaId,
+                                    highlightPulse = locatePulse,
+                                    isPlaying = playerState.isPlaying &&
+                                        playerState.current?.mediaId == mediaId,
+                                    index = index,
+                                    count = displayEntries.size,
+                                    onMoreClick = if (inMultiSelect) null
+                                    else ({ actionsAnchor = anchor }),
+                                    onClick = {
+                                        if (inMultiSelect) {
+                                            selection = if (mediaId in selected) {
+                                                selected - mediaId
+                                            } else {
+                                                selected + mediaId
+                                            }
                                         } else {
-                                            selected + mediaId
+                                            playAt(index)
                                         }
-                                    } else {
-                                        playAt(index)
+                                    },
+                                    onLongClick = {
+                                        // 长按进入多选模式（三点按钮负责菜单）
+                                        if (!inMultiSelect) {
+                                            selection = setOf(mediaId)
+                                        }
+                                    },
+                                    trailing = {
+                                        if (inMultiSelect) {
+                                            Checkbox(
+                                                checked = mediaId in selected,
+                                                onCheckedChange = null
+                                            )
+                                        } else if (cachePct != null) {
+                                            val pct = cachePct.fraction
+                                            LinearProgressIndicator(
+                                                progress = { if (pct >= 0f) pct else 0.5f },
+                                                modifier = Modifier.width(56.dp)
+                                            )
+                                        }
                                     }
-                                },
-                                onLongClick = {
-                                    // 长按进入多选模式（与在线列表的长按菜单区分：此页无菜单）
-                                    if (!inMultiSelect) {
-                                        selection = setOf(mediaId)
-                                    }
-                                },
-                                trailing = {
-                                    if (inMultiSelect) {
-                                        Checkbox(
-                                            checked = mediaId in selected,
-                                            onCheckedChange = null
-                                        )
-                                    } else if (cachePct != null) {
-                                        val pct = cachePct.fraction
-                                        LinearProgressIndicator(
-                                            progress = { if (pct >= 0f) pct else 0.5f },
-                                            modifier = Modifier.width(56.dp)
-                                        )
-                                    }
-                                }
-                            )
+                                )
+                            }
                         }
 
                         if (inMultiSelect) {

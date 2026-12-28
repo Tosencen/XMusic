@@ -1,5 +1,6 @@
 package com.xmgo.music.presentation.screens.recent
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -35,17 +36,21 @@ import androidx.compose.ui.unit.dp
 import com.xmgo.music.data.cache.CachedMusicStore
 import com.xmgo.music.data.datastore.FavoritesStore
 import com.xmgo.music.data.datastore.RecentStore
+import com.xmgo.music.data.playlists.PlaylistAnchor
 import com.xmgo.music.data.local.dao.RecentPlayDao
 import com.xmgo.music.data.repository.MediaStoreRepository
+import com.xmgo.music.playback.CloudSourceType
+import com.xmgo.music.playback.CloudTrack
 import com.xmgo.music.playback.PlayableEntry
 import com.xmgo.music.playback.PlayerController
 import com.xmgo.music.playback.playEntriesStaged
 import com.xmgo.music.plugin.PluginManager
-import com.xmgo.music.plugin.model.Song
 import com.xmgo.music.presentation.shared_components.EmptyState
 import com.xmgo.music.presentation.shared_components.MiniPlayerBottomReserve
 import com.xmgo.music.presentation.shared_components.SongActionsMenu
 import com.xmgo.music.presentation.shared_components.SongRow
+import com.xmgo.music.presentation.shared_components.SongRowSegmentGap
+import com.xmgo.music.presentation.shared_components.anchorOf
 import kotlinx.coroutines.launch
 import org.koin.compose.getKoin
 
@@ -73,14 +78,15 @@ fun RecentScreen(onNavigateUp: () -> Unit) {
     val pluginManager: PluginManager = getKoin().get()
     val cachedMusicStore: CachedMusicStore = getKoin().get()
     val scope = rememberCoroutineScope()
-    var actionsSong by remember { mutableStateOf<Song?>(null) }
+    var actionsAnchor by remember { mutableStateOf<PlaylistAnchor?>(null) }
 
     val localRecents by recentPlayDao.observeRecentSongs().collectAsState(initial = emptyList())
     val onlineRecents by recentStore.recents.collectAsState(initial = emptyList())
+    val cloudRecents by recentStore.cloudRecents.collectAsState(initial = emptyList())
     val playerState by playerController.ui.collectAsState()
     var resolving by remember { mutableStateOf(false) }
 
-    val entries = remember(localRecents, onlineRecents) {
+    val entries = remember(localRecents, onlineRecents, cloudRecents) {
         (localRecents.map { item ->
             RecentUiEntry(
                 mediaId = item.song.mediaId,
@@ -101,6 +107,19 @@ fun RecentScreen(onNavigateUp: () -> Unit) {
                 durationMs = item.song.durationMs,
                 playedAt = item.playedAt,
                 entry = PlayableEntry.Online(item.song)
+            )
+        } + cloudRecents.mapNotNull { item ->
+            val type = runCatching { CloudSourceType.valueOf(item.sourceType) }.getOrNull()
+                ?: return@mapNotNull null
+            val track = CloudTrack(item.fileId, item.name, 0, type)
+            RecentUiEntry(
+                mediaId = "cloud/${type.name.lowercase()}/${item.fileId}",
+                title = item.name.substringBeforeLast('.'),
+                subtitle = type.displayName,
+                artwork = null,
+                durationMs = 0,
+                playedAt = item.playedAt,
+                entry = PlayableEntry.Cloud(track)
             )
         }).sortedByDescending { it.playedAt }
     }
@@ -137,7 +156,7 @@ fun RecentScreen(onNavigateUp: () -> Unit) {
         floatingActionButton = {
             com.xmgo.music.presentation.shared_components.ScrollToTopButton(
                 listState = listState,
-                modifier = Modifier.padding(bottom = 164.dp)
+                modifier = Modifier.padding(bottom = 196.dp)
             )
         }
     ) { padding ->
@@ -159,19 +178,30 @@ fun RecentScreen(onNavigateUp: () -> Unit) {
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(bottom = MiniPlayerBottomReserve)
+                    contentPadding = PaddingValues(
+                        start = 12.dp,
+                        end = 12.dp,
+                        bottom = MiniPlayerBottomReserve
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(SongRowSegmentGap)
                 ) {
                     itemsIndexed(entries, key = { _, it -> it.mediaId }) { index, item ->
-                        val onlineSong = (item.entry as? PlayableEntry.Online)?.song
-                        val row: @Composable () -> Unit = {
+                        val anchor = anchorOf(item.entry) ?: return@itemsIndexed
+                        SongActionsMenu(
+                            anchor = anchor,
+                            expanded = actionsAnchor?.mediaId == item.mediaId,
+                            onDismiss = { actionsAnchor = null }
+                        ) {
                             SongRow(
                                 title = item.title,
                                 artworkUrl = item.artwork,
                                 subtitle = item.subtitle,
-                                durationMs = item.durationMs,
                                 isCurrent = playerState.current?.mediaId == item.mediaId,
                                 isPlaying = playerState.isPlaying &&
                                     playerState.current?.mediaId == item.mediaId,
+                                index = index,
+                                count = entries.size,
+                                onMoreClick = anchor?.let { { actionsAnchor = it } },
                                 onClick = {
                                     scope.launch {
                                         resolving = true
@@ -187,18 +217,8 @@ fun RecentScreen(onNavigateUp: () -> Unit) {
                                         }
                                         resolving = false
                                     }
-                                },
-                                onLongClick = onlineSong?.let { song -> { actionsSong = song } }
+                                }
                             )
-                        }
-                        if (onlineSong != null) {
-                            SongActionsMenu(
-                                song = onlineSong,
-                                expanded = actionsSong == onlineSong,
-                                onDismiss = { actionsSong = null }
-                            ) { row() }
-                        } else {
-                            row()
                         }
                     }
                 }

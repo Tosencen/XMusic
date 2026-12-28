@@ -16,7 +16,14 @@ data class CatalogSource(
     val name: String,
     val description: String,
     /** GitHub `owner/repo` */
-    val repo: String
+    val repo: String,
+    /**
+     * 备用仓库（GitHub `owner/repo`）。
+     *
+     * 主仓库没发 release 或资源被删时回退到备用。备用仓库的插件 id 与主仓库相同，
+     * 装上去是覆盖升级，不会出现两个同 id 插件并存。
+     */
+    val altRepos: List<String> = emptyList()
 )
 
 /** 某仓库最新 release 中的 .qplug 下载信息。 */
@@ -35,7 +42,12 @@ class PluginCatalog(private val httpClient: OkHttpClient) {
     companion object {
         private const val TAG = "PluginCatalog"
 
-        /** 与 qplayer plugin-catalog.json 同源（签名 key 不校验故省略）。 */
+        /**
+         * 与 qplayer plugin-catalog.json 同源（签名 key 不校验故省略）。
+         *
+         * altRepos 是能力更全的社区实现：主仓库发版滞后或缺 release 时回退。
+         * 它们的插件 id 与主仓库一致（kuwo/kugou/migu/soda），装上是覆盖升级。
+         */
         val SOURCES = listOf(
             CatalogSource(
                 "netease", "网易云音乐",
@@ -44,33 +56,43 @@ class PluginCatalog(private val httpClient: OkHttpClient) {
             ),
             CatalogSource(
                 "qq", "QQ 音乐",
-                "搜索、播放、歌词与 Cookie 登录",
-                "TIMER-err/qplayer-qqmusic-plugin"
+                "搜索、播放、歌词、每日推荐与 Cookie 登录",
+                "TIMER-err/qplayer-qqmusic-plugin",
+                altRepos = listOf("hanson828/qplayer-qqmusic-plugin")
             ),
             CatalogSource(
                 "kuwo", "酷我音乐",
-                "搜索、播放、歌词与 Cookie 登录",
-                "MiaM1ku/qplayer-kuwo-plugin"
+                "搜索、播放、歌词、榜单与 Cookie 登录",
+                "MiaM1ku/qplayer-kuwo-plugin",
+                altRepos = listOf("Ink-Stained-Clouds/qplayer-kuwo-plugin")
             ),
             CatalogSource(
                 "migu", "咪咕音乐",
-                "搜索、播放、歌词与 Cookie 登录",
-                "MiaM1ku/qplayer-migu-plugin"
+                "搜索、播放、歌词、榜单与 Cookie 登录",
+                "MiaM1ku/qplayer-migu-plugin",
+                altRepos = listOf("Ink-Stained-Clouds/qplayer-migu-plugin")
             ),
             CatalogSource(
                 "kugou", "酷狗音乐",
                 "搜索、播放、歌词、扫码登录与用户歌单",
-                "MiaM1ku/qplayer-kugou-plugin"
+                "MiaM1ku/qplayer-kugou-plugin",
+                altRepos = listOf("Ink-Stained-Clouds/qplayer-kugou-plugin")
             ),
             CatalogSource(
                 "soda", "汽水音乐",
                 "搜索、播放、歌词、扫码登录与用户歌单",
-                "MiaM1ku/qplayer-soda-plugin"
+                "MiaM1ku/qplayer-soda-plugin",
+                altRepos = listOf("Ink-Stained-Clouds/qplayer-soda-plugin")
             ),
             CatalogSource(
                 "bilibili", "哔哩哔哩",
                 "搜索、播放 B 站音乐与音频内容",
                 "TIMER-succ/qplayer-bilibili-source"
+            ),
+            CatalogSource(
+                "apple", "Apple Music",
+                "搜索、播放、歌词与 Apple Music 登录",
+                "MiaM1ku/qplayer-apple-plugin"
             )
         )
 
@@ -94,8 +116,19 @@ class PluginCatalog(private val httpClient: OkHttpClient) {
     }
 
     private fun query(source: CatalogSource): CatalogRelease? {
+        // 主仓库优先，失败（无 release / 无 .qplug / 网络挂）逐个回退备用仓库
+        var lastError: Exception? = null
+        for (repo in listOf(source.repo) + source.altRepos) {
+            val release = queryRepo(source, repo)
+            if (release != null) return release
+        }
+        Log.w(TAG, "no release found for ${source.id} (tried ${source.repo} + ${source.altRepos})")
+        return null
+    }
+
+    private fun queryRepo(source: CatalogSource, repo: String): CatalogRelease? {
         try {
-            val api = "https://api.github.com/repos/${source.repo}/releases/latest"
+            val api = "https://api.github.com/repos/$repo/releases/latest"
             val body = getFirst(listOf(API_MIRROR + api, api))
             val root = JSONObject(body)
             val version = root.optString("tag_name").removePrefix("v").ifBlank {
@@ -111,12 +144,12 @@ class PluginCatalog(private val httpClient: OkHttpClient) {
                 }
             }
             if (download.isNullOrBlank()) {
-                Log.w(TAG, "no .qplug asset in ${source.repo}")
+                Log.w(TAG, "no .qplug asset in $repo")
                 return null
             }
             return CatalogRelease(source, version.ifBlank { "unknown" }, download, root.optString("name"))
         } catch (e: Exception) {
-            Log.w(TAG, "release lookup failed for ${source.repo}: ${e.message}")
+            Log.w(TAG, "release lookup failed for $repo: ${e.message}")
             return null
         }
     }

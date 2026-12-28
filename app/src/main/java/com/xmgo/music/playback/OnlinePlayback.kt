@@ -225,6 +225,10 @@ sealed interface PlayableEntry {
     data class Online(val song: Song) : PlayableEntry {
         override val mediaId: String get() = FavoritesStore.mediaIdOf(song)
     }
+
+    data class Cloud(val track: CloudTrack) : PlayableEntry {
+        override val mediaId: String get() = CloudStream.mediaIdOf(track)
+    }
 }
 
 private suspend fun resolveEntries(
@@ -242,6 +246,7 @@ private suspend fun resolveEntries(
                             is PlayableEntry.Local -> entry.song.toMediaItem()
                             is PlayableEntry.Online ->
                                 runCatching { entry.song.toMediaItem(cache) }.getOrNull()
+                            is PlayableEntry.Cloud -> entry.track.toMediaItem()
                         }
                     }
                 }
@@ -273,6 +278,7 @@ suspend fun playEntriesStaged(
             is PlayableEntry.Local -> entry.song.toMediaItem()
             is PlayableEntry.Online ->
                 runCatching { entry.song.toMediaItem(cache) }.getOrNull()
+            is PlayableEntry.Cloud -> entry.track.toMediaItem()
         }
     } ?: return false
     android.util.Log.d("OnlinePlayback", "目标曲解析耗时 ${System.currentTimeMillis() - t0}ms ${target.mediaId}")

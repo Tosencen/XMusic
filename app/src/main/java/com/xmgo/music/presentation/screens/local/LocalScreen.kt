@@ -45,7 +45,12 @@ import com.xmgo.music.data.repository.MediaStoreRepository
 import com.xmgo.music.playback.PlayerController
 import com.xmgo.music.playback.toMediaItem
 import com.xmgo.music.presentation.shared_components.MiniPlayerBottomReserve
+import androidx.compose.foundation.layout.Arrangement
+import com.xmgo.music.data.playlists.PlaylistAnchor
+import com.xmgo.music.presentation.shared_components.SongActionsMenu
 import com.xmgo.music.presentation.shared_components.SongRow
+import com.xmgo.music.presentation.shared_components.SongRowSegmentGap
+import com.xmgo.music.presentation.shared_components.toPlaylistAnchor
 import kotlinx.coroutines.launch
 import org.koin.compose.getKoin
 
@@ -98,6 +103,7 @@ fun LocalScreen(
         songs.indexOfFirst { it.mediaId == currentMediaId }
     }
     var locatePulse by remember { mutableStateOf(false) }
+    var actionsAnchor by remember { mutableStateOf<PlaylistAnchor?>(null) }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -115,7 +121,7 @@ fun LocalScreen(
         floatingActionButton = {
             androidx.compose.foundation.layout.Column(
                 horizontalAlignment = Alignment.End,
-                modifier = Modifier.padding(bottom = 164.dp)
+                modifier = Modifier.padding(bottom = 196.dp)
             ) {
                 com.xmgo.music.presentation.shared_components.ScrollToCurrentButton(
                     listState = listState,
@@ -171,26 +177,40 @@ fun LocalScreen(
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(bottom = MiniPlayerBottomReserve)
+                    contentPadding = PaddingValues(
+                        start = 12.dp,
+                        end = 12.dp,
+                        bottom = MiniPlayerBottomReserve
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(SongRowSegmentGap)
                 ) {
                     itemsIndexed(songs, key = { _, it -> it.id }) { index, song ->
-                        SongRow(
-                            title = song.title,
-                            // 内嵌专辑图时有时无，统一用应用默认封面
-                            useDefaultCover = true,
-                            subtitle = "${song.artist} · ${song.album}",
-                            durationMs = song.durationMs,
-                            isCurrent = playerState.current?.mediaId == song.mediaId,
-                            highlightPulse = locatePulse,
-                            isPlaying = playerState.isPlaying &&
-                                playerState.current?.mediaId == song.mediaId,
-                            onClick = {
-                                playerController.playQueue(
-                                    songs.map { it.toMediaItem() },
-                                    startIndex = index
-                                )
-                            }
-                        )
+                        val anchor = song.toPlaylistAnchor()
+                        SongActionsMenu(
+                            anchor = anchor,
+                            expanded = actionsAnchor?.mediaId == song.mediaId,
+                            onDismiss = { actionsAnchor = null }
+                        ) {
+                            SongRow(
+                                title = song.title,
+                                // 内嵌专辑图时有时无，统一用应用默认封面
+                                useDefaultCover = true,
+                                subtitle = "${song.artist} · ${song.album}",
+                                isCurrent = playerState.current?.mediaId == song.mediaId,
+                                highlightPulse = locatePulse,
+                                isPlaying = playerState.isPlaying &&
+                                    playerState.current?.mediaId == song.mediaId,
+                                index = index,
+                                count = songs.size,
+                                onMoreClick = { actionsAnchor = anchor },
+                                onClick = {
+                                    playerController.playQueue(
+                                        songs.map { it.toMediaItem() },
+                                        startIndex = index
+                                    )
+                                }
+                            )
+                        }
                     }
                 }
             }

@@ -13,6 +13,13 @@
     <string name="look_and_feel">外观</string>
     <string name="look_and_feel_desc">主题、配色与字体</string>
     <string name="overlay_lyric">悬浮歌词</string>
+    <string name="playback">播放</string>
+    <string name="equalizer">均衡器</string>
+    <string name="equalizer_desc">预设与频段增益调节</string>
+    <string name="preferred_source">首选音源</string>
+    <string name="preferred_source_desc">换源时优先使用的平台</string>
+    <string name="lx_sources">落雪音源</string>
+    <string name="lx_sources_desc">导入第三方音源脚本，提供额外取流线路</string>
     <string name="overlay_lyric_entry_desc">在其它应用上方悬浮显示歌词</string>
     <string name="overlay_lyric_group_basic">基本</string>
     <string name="overlay_lyric_group_layout">排版</string>
@@ -60,6 +67,7 @@
     <string name="local_music">本地音乐</string>
     <string name="recently_played">最近播放</string>
     <string name="cached_music">缓存音乐</string>
+    <string name="playlists">自建歌单</string>
 
     <!-- 通用 -->
     <string name="back">返回</string>
