@@ -73,11 +73,17 @@ class SourceSetupCoordinator(
          * 首启默认安装的核心音源。
          *
          * 取的是「国内主流平台 + 各自都有独立版权体系」的那几个：
-         * 网易云 / QQ / 酷我 / 酷狗 / 咪咕 / 汽水。
-         * B 站是内容型音源（视频与音频混排）、Apple Music 需要特殊区域，
-         * 默认不装，留给用户在插件市场里按需添加。
+         * 网易云 / QQ / 酷我 / 酷狗 / 咪咕 / 汽水 / B 站 / Apple Music。
+         *
+         * 对应参考项目（myMusic）内置原生 provider 的可落地集合 —— 它把
+         * NetEase/QQ/Kuwo/Kugou/Migu/Soda/Bilibili/Apple 全部内置，首启零下载即用；
+         * 我方插件制等价于「首启一次装好这 8 个」。它另外内置的 YouTube Music /
+         * Spotify / Joox 没有对应的 .qplug 插件、也不在落雪协议白名单里，
+         * 且 YouTube/Spotify 需要境外账号、Joox 已停服，故不在首启范围。
          */
-        val DEFAULT_SOURCES = listOf("netease", "qq", "kuwo", "kugou", "migu", "soda")
+        val DEFAULT_SOURCES = listOf(
+            "netease", "qq", "kuwo", "kugou", "migu", "soda", "bilibili", "apple"
+        )
     }
 
     private val mutableState = MutableStateFlow<SourceSetupState>(SourceSetupState.FetchingCatalog)
