@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.FilterChip
@@ -43,13 +44,15 @@ fun ProviderChipsRow(
             FilterChip(
                 selected = selected,
                 onClick = { onSelect(plugin.id) },
+                // 对齐 myMusic 的 MusicChip：选中 16dp 圆角填充态 + 对勾，未选中 8dp 圆角描边态
+                shape = RoundedCornerShape(if (selected) 16.dp else 8.dp),
                 label = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (selected) {
                             Icon(
                                 imageVector = Icons.Rounded.Check,
                                 contentDescription = null,
-                                modifier = Modifier.size(16.dp)
+                                modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                         }

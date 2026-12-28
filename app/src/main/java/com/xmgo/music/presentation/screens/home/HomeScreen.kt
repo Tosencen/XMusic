@@ -80,6 +80,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.xmgo.music.data.datastore.rememberPrimarySource
 import com.xmgo.music.data.cache.CachedMusicStore
@@ -476,9 +477,11 @@ private fun HomeContentList(
         // 用 Material3 Expressive 的 HorizontalMultiBrowseCarousel —— 与 myMusic 一致的多宽度轮播：
         // 卡片随滑动改变宽度，文字按可见宽度淡出，窄条上不显示播放键。
         val activeChart = charts.firstOrNull { it.id == selectedChartId } ?: charts.firstOrNull()
-        // 轮播只放前 5 个，其余进「更多榜单」网格（对齐 myMusic 的 CAROUSEL_COUNT）
-        val carouselCharts = charts.take(CHART_CAROUSEL_COUNT)
-        val moreCharts = charts.drop(CHART_CAROUSEL_COUNT)
+        // 轮播只放网易云官方榜：它们的封面是紫/粉/绿等彩色系；
+        // QQ 巅峰榜封面官方就是黑底白字（艺术字封面），放进轮播会看着"没有颜色"，
+        // 全部下沉到「更多榜单」网格里展示。
+        val carouselCharts = charts.filter { it.sourceId == "netease" }.take(CHART_CAROUSEL_COUNT)
+        val moreCharts = charts.filterNot { chart -> carouselCharts.any { it.id == chart.id } }
         if (carouselCharts.isNotEmpty()) {
             item(key = "chartcards") {
                 ChartCarousel(
@@ -783,59 +786,34 @@ private fun ChartCarousel(
         Box(
             modifier = Modifier
                 .fillMaxHeight()
-                .clip(RoundedCornerShape(28.dp))
+                // 官方 maskClip：圆角随 item 的可见矩形(maskRect)插值，窄条时不会塌成方块，
+                // 滑动时边缘还有视差遮罩。普通 clip(固定圆角)在窄条上会丢圆角。
+                .maskClip(RoundedCornerShape(28.dp))
                 .clickable { onSelectChart(chart.id) }
         ) {
-            // 卡面用平台官方榜单封面 —— 各平台每个榜单的封面风格/配色都不同，
-            // 这正是 myMusic 真机上「榜单颜色都不一样」的来源。
-            // 没有封面时才回退到程序生成的渐变底 + 居中艺术字。
-            val gradient = chartGradient(index)
+            // 封面：平台官方榜单封面图；没有封面时用容器色 + 榜单首字占位
+            //（对齐 myMusic 的 CoverBox —— 它也是 secondaryContainer 底 + 首字）
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Brush.verticalGradient(gradient))
-            )
-            if (chart.coverUrl != null) {
-                AsyncImage(
-                    model = chart.coverUrl,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
-            } else {
-                // 回退封面：半透明水印大字 + 居中白色大字
+                    .background(MaterialTheme.colorScheme.secondaryContainer),
+                contentAlignment = Alignment.Center
+            ) {
                 Text(
-                    text = chart.name,
-                    style = MaterialTheme.typography.headlineLarge,
-                    fontWeight = FontWeight.Black,
-                    color = Color.White.copy(alpha = 0.22f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Clip,
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .offset(y = 30.dp)
-                        .padding(start = 8.dp)
-                        .width(240.dp)
+                    text = chart.name.trim().firstOrNull()?.toString() ?: "音",
+                    color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.7f),
+                    fontSize = 56.sp,
+                    lineHeight = 56.sp,
+                    fontWeight = FontWeight.Black
                 )
-                Text(
-                    text = chart.name,
-                    style = MaterialTheme.typography.headlineLarge.copy(
-                        fontWeight = FontWeight.Black,
-                        // 渐变底深浅不一，白字加投影保证可读
-                        shadow = Shadow(
-                            color = Color.Black.copy(alpha = 0.35f),
-                            offset = Offset(0f, 2f),
-                            blurRadius = 10f
-                        )
-                    ),
-                    color = Color.White,
-                    textAlign = TextAlign.Center,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .padding(horizontal = 14.dp)
-                )
+                if (chart.coverUrl != null) {
+                    AsyncImage(
+                        model = chart.coverUrl,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
             }
 
             // 底部渐变遮罩：透明 → surfaceContainer（对齐 myMusic 的 0.94 收底）
@@ -857,14 +835,15 @@ private fun ChartCarousel(
                     .align(Alignment.BottomStart)
                     .fillMaxWidth()
                     .graphicsLayer { alpha = captionAlpha(info.size, info.minSize, info.maxSize) }
-                    .padding(start = 16.dp, end = 12.dp, bottom = 12.dp),
+                    .padding(start = 14.dp, end = 10.dp, bottom = 12.dp),
                 verticalAlignment = Alignment.Bottom,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = chart.name,
-                        style = MaterialTheme.typography.titleLarge,
+                        // 卡片实际只有 ~130dp 宽，标题用 titleMedium 才不会被播放键挤成「飙升...」
+                        style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.ExtraBold,
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
@@ -887,10 +866,14 @@ private fun ChartCarousel(
                     }
                 }
                 if (showPlay && chart.songs.isNotEmpty()) {
-                    FilledIconButton(onClick = { onPlayChart(chart) }) {
+                    FilledIconButton(
+                        onClick = { onPlayChart(chart) },
+                        modifier = Modifier.size(40.dp)
+                    ) {
                         Icon(
                             imageVector = Icons.Rounded.PlayArrow,
-                            contentDescription = "播放${chart.name}"
+                            contentDescription = "播放${chart.name}",
+                            modifier = Modifier.size(22.dp)
                         )
                     }
                 }
@@ -920,7 +903,7 @@ private fun MoreChartCard(
                 .fillMaxWidth()
                 .aspectRatio(1.12f)
                 .clip(MaterialShapes.Arch.toShape())
-                .background(MaterialTheme.colorScheme.surfaceVariant)
+                .background(MaterialTheme.colorScheme.secondaryContainer)
         ) {
             if (chart.coverUrl != null) {
                 AsyncImage(
@@ -930,13 +913,13 @@ private fun MoreChartCard(
                     modifier = Modifier.fillMaxSize()
                 )
             } else {
-                Icon(
-                    imageVector = Icons.Rounded.Leaderboard,
-                    contentDescription = null,
-                    modifier = Modifier
-                        .size(40.dp)
-                        .align(Alignment.Center),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                Text(
+                    text = chart.name.trim().firstOrNull()?.toString() ?: "音",
+                    color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.7f),
+                    fontSize = 32.sp,
+                    lineHeight = 32.sp,
+                    fontWeight = FontWeight.Black,
+                    modifier = Modifier.align(Alignment.Center)
                 )
             }
         }
@@ -966,22 +949,6 @@ private fun MoreChartCard(
 private fun captionAlpha(size: Float, min: Float, max: Float): Float {
     if (max <= min) return 1f
     return ((size / max - 0.55f) / 0.45f).coerceIn(0f, 1f)
-}
-
-/**
- * 榜单卡的渐变配色：按序号取主题色（深 → 浅），
- * 对齐 myMusic 榜单卡「纯色渐变底 + 居中白色大字」的观感。
- */
-@Composable
-private fun chartGradient(index: Int): List<Color> {
-    val scheme = MaterialTheme.colorScheme
-    val pairs = listOf(
-        scheme.primary to scheme.primaryContainer,
-        scheme.tertiary to scheme.tertiaryContainer,
-        scheme.secondary to scheme.secondaryContainer
-    )
-    val (from, to) = pairs[index % pairs.size]
-    return listOf(from, to)
 }
 
 /**

@@ -13,9 +13,11 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import android.util.Log
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.util.concurrent.TimeUnit
@@ -78,22 +80,19 @@ class ChartRepository(
     /** 全部可用榜单（失败的平台静默跳过）。 */
     suspend fun charts(): List<Chart> = withContext(Dispatchers.IO) {
         coroutineScope {
-            // 榜单接口一多就容易把首屏拖慢，限制并发
-            val gate = Semaphore(4)
-            val jobs = buildList {
-                // 网易云在前（飙升 / 热歌 / 新歌…），QQ 分类榜在后
-                neteaseTops.forEach { (id, name) ->
-                    add(async {
-                        gate.withPermit { fetchNetease(id, name) }
-                    })
-                }
-                qqTops.forEach { (topId, name) ->
-                    add(async {
-                        gate.withPermit { fetchQq(topId, name) }
-                    })
-                }
+            // 网易云的 playlist/detail 对并发敏感（几个请求同时打会静默失败），
+            // 所以网易云串行取；QQ 的 toplist 抗并发，单独放 4 个并发。
+            val qqGate = Semaphore(4)
+            val neteaseCharts = async {
+                neteaseTops.mapNotNull { (id, name) -> fetchNetease(id, name) }
             }
-            jobs.awaitAll().filterNotNull().filter { it.songs.isNotEmpty() }
+            val qqCharts = qqTops.map { (topId, name) ->
+                async { qqGate.withPermit { fetchQq(topId, name) } }
+            }
+            // 网易云在前（飙升 / 热歌 / 新歌 / 原创），QQ 分类榜在后
+            (neteaseCharts.await() + qqCharts.awaitAll())
+                .filterNotNull()
+                .filter { it.songs.isNotEmpty() }
         }
     }
 
@@ -144,7 +143,8 @@ class ChartRepository(
             hotCount = info?.get("listennum")?.jsonPrimitive?.doubleOrNull?.toLong() ?: 0,
             songs = songs
         )
-    }.getOrNull()
+    }.onFailure { Log.w("ChartRepository", "fetchQq topid=$topId failed: ${it.message}") }
+        .getOrNull()
 
     // ------------------------------------------------------------ 网易云
 
@@ -157,7 +157,9 @@ class ChartRepository(
         val result = root["result"]?.jsonObject ?: return null
         val songs = (result["tracks"]?.jsonArray ?: return null).mapNotNull { el ->
             val t = el.jsonObject
-            val id = t["id"]?.jsonPrimitive?.intOrNull ?: return@mapNotNull null
+            // 新歌榜这类歌单的 id 已经超过 Int.MAX（如 3472907400），必须用 Long 解析，
+            // 否则整首歌会被丢掉（榜单解析出来是空的）
+            val id = t["id"]?.jsonPrimitive?.longOrNull ?: return@mapNotNull null
             val name = t["name"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
             val album = t["album"]?.jsonObject
             Song(
@@ -180,7 +182,9 @@ class ChartRepository(
             description = result["description"]?.jsonPrimitive?.contentOrNull.orEmpty(),
             songs = songs
         )
-    }.getOrNull()
+    }.onSuccess { c -> Log.i("ChartRepository", "netease $playlistId -> ${c?.name} songs=${c?.songs?.size}") }
+        .onFailure { Log.w("ChartRepository", "fetchNetease id=$playlistId failed: ${it.message}") }
+        .getOrNull()
 
     private fun get(url: String, referer: String): String {
         val request = Request.Builder()
