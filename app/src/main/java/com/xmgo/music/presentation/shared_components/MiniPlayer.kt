@@ -87,22 +87,49 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
- * 列表底部为悬浮 MiniPlayer 预留的空间（contentPadding / 空态居中用）。
- * 此前 9 处硬编码 `108.dp` 散落各屏，与 MiniPlayer 实际高度同源维护于此。
- */
-/**
- * 列表底部为悬浮 MiniPlayer 预留的空间。
+ * 底部悬浮层的几何参数（tab 栏 / MiniPlayer / 回到顶部按钮 共用）。
  *
- * 不是 MiniPlayer 的高度本身——胶囊是 `padding(bottom = 56.dp) + navigationBarsPadding()`
- * 浮在导航栏之上的，遮挡区比胶囊高。实测（emulator-5554，1080×2400@440dpi）：
- * 胶囊顶 y=1956，而 108dp(=297px) 只够把最后一行的**标题**露出，下面的副标题
- * （文件大小/专辑名）和右侧来源 chip 会被压掉约 53px。
- * 取 136dp 而非刚好够的 128dp：留 8dp 余量兜住设备差异——胶囊位置随
- * navigationBarsPadding() 变化，导航栏高度不同的机器上它会上下移。
- * 与 ScrollToTopButton 用的 164.dp 不同：那个是把圆形按钮**整体**抬到胶囊之上，
- * 这里只要内容不被遮即可，不必留那么大空档。
+ * 底部导航改为 XMSLEEP 悬浮胶囊形态后，遮挡高度随「页面有没有底 tab 栏」而变，
+ * 故由 [LocalBottomOverlayReserve] 下发，而不是各处写死的常量。
  */
-val MiniPlayerBottomReserve = 168.dp
+object BottomOverlayReserve {
+    /** 无底部 tab 栏时：仅 MiniPlayer 悬浮，抬 80dp，胶囊高 88dp → 遮挡 168dp。 */
+    val NoTabs = 168.dp
+
+    /** 有底部 tab 栏时：悬浮胶囊（112dp）+ MiniPlayer 抬 120dp + 胶囊 88dp → 遮挡 208dp。 */
+    val WithTabs = 212.dp
+
+    /** MiniPlayer 相对屏幕底部的抬升量。 */
+    val MiniPlayerLiftNoTabs = 80.dp
+    val MiniPlayerLiftWithTabs = 120.dp
+
+    /** 回到顶部圆形按钮的底部外边距（要整体抬到 MiniPlayer 之上）。 */
+    val ScrollToTopOffsetNoTabs = 196.dp
+    val ScrollToTopOffsetWithTabs = 240.dp
+}
+
+/** 当前页面底部悬浮层（tab 栏 / MiniPlayer）合计占用的高度，由 Nav 层下发。 */
+val LocalBottomOverlayReserve = androidx.compose.runtime.compositionLocalOf { BottomOverlayReserve.NoTabs }
+
+/**
+ * 列表底部为悬浮层预留的空间（contentPadding / 空态居中用）。
+ *
+ * 不是 MiniPlayer 的高度本身——胶囊是浮在导航栏之上的，遮挡区比胶囊高。
+ * 实测（emulator-5554，1080×2400@440dpi）：胶囊顶 y=1956，而 108dp(=297px)
+ * 只够把最后一行的**标题**露出，下面的副标题（文件大小/专辑名）和右侧来源 chip
+ * 会被压掉约 53px。留 8dp 余量兜住设备差异——胶囊位置随 navigationBarsPadding()
+ * 变化，导航栏高度不同的机器上它会上下移。
+ */
+val MiniPlayerBottomReserve: androidx.compose.ui.unit.Dp
+    @Composable get() = LocalBottomOverlayReserve.current
+
+/** 回到顶部按钮的底部外边距，随 tab 栏有无变化。 */
+val ScrollToTopBottomOffset: androidx.compose.ui.unit.Dp
+    @Composable get() = if (LocalBottomOverlayReserve.current == BottomOverlayReserve.WithTabs) {
+        BottomOverlayReserve.ScrollToTopOffsetWithTabs
+    } else {
+        BottomOverlayReserve.ScrollToTopOffsetNoTabs
+    }
 
 /**
  * 悬浮胶囊迷你播放模块（仅首页与音乐列表页显示）：

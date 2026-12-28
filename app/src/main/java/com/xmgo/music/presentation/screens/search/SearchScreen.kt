@@ -84,6 +84,7 @@ import com.xmgo.music.plugin.model.Song
 import com.xmgo.music.presentation.shared_components.ResolvingIndicator
 import com.xmgo.music.presentation.shared_components.SongActionsMenu
 import com.xmgo.music.presentation.shared_components.MiniPlayerBottomReserve
+import com.xmgo.music.presentation.shared_components.ScrollToTopBottomOffset
 import com.xmgo.music.presentation.shared_components.SongRow
 import com.xmgo.music.presentation.shared_components.SongRowSegmentGap
 import com.xmgo.music.presentation.shared_components.SourcePickerSheet
@@ -1120,7 +1121,7 @@ private fun SongResults(
             listState = listState,
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(end = 20.dp, bottom = 196.dp)
+                .padding(end = 20.dp, bottom = ScrollToTopBottomOffset)
         )
     }
 }
@@ -1204,7 +1205,7 @@ private fun AggregatedSongResults(
             listState = listState,
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(end = 20.dp, bottom = 196.dp)
+                .padding(end = 20.dp, bottom = ScrollToTopBottomOffset)
         )
     }
 }
@@ -1247,7 +1248,7 @@ private fun ArtistResults(
             listState = listState,
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(end = 20.dp, bottom = 196.dp)
+                .padding(end = 20.dp, bottom = ScrollToTopBottomOffset)
         )
     }
 }
@@ -1290,7 +1291,7 @@ private fun AlbumResults(
             listState = listState,
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(end = 20.dp, bottom = 196.dp)
+                .padding(end = 20.dp, bottom = ScrollToTopBottomOffset)
         )
     }
 }

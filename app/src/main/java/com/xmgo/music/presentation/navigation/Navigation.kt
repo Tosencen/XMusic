@@ -36,6 +36,8 @@ import com.xmgo.music.utils.navPopTransform
 import com.xmgo.music.utils.navPredictivePopTransform
 import com.xmgo.music.utils.navPushTransform
 import com.xmgo.music.utils.navigateBack
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.haze
 import org.koin.compose.getKoin
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
@@ -81,7 +83,27 @@ fun Nav() {
             notifLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
         }
     }
+    // 底部四 tab：仅在根 tab 页面显示，进入二级页自动隐藏
+    val showTabs = backStack.lastOrNull() in TabRootScreens
     Box(modifier = Modifier.fillMaxSize()) {
+        // Haze 采样源：包住页面内容层，供底部导航的 hazeChild 采样做毛玻璃。
+        // 底栏本身在这个 Box 之外（是兄弟节点），不会形成
+        // 「hazeChild 成为自身 haze 源的后代」的 RenderNode 成环。
+        val hazeState = remember { HazeState() }
+        androidx.compose.runtime.CompositionLocalProvider(
+            // 底部悬浮层（tab 栏 / MiniPlayer）合计占用高度 → 各列表的 contentPadding 底部预留
+            com.xmgo.music.presentation.shared_components.LocalBottomOverlayReserve provides
+                if (showTabs) {
+                    com.xmgo.music.presentation.shared_components.BottomOverlayReserve.WithTabs
+                } else {
+                    com.xmgo.music.presentation.shared_components.BottomOverlayReserve.NoTabs
+                }
+        ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .haze(hazeState)
+        ) {
         NavDisplay(
             backStack = backStack,
             onBack = { backStack.navigateBack() },
@@ -284,6 +306,8 @@ fun Nav() {
                 }
             }
         )
+        } // Haze 采样源 Box 闭合
+        } // CompositionLocalProvider 闭合
 
         // 播放页真底部弹窗：弹层形态（下层真实渲染、缝隙实时透出），
         // 不走 Nav entry——弹窗与页面共存，关闭无重组空档
@@ -305,8 +329,6 @@ fun Nav() {
             else -> false
         }
 
-        // 底部四 tab：仅在根 tab 页面显示，进入二级页自动隐藏
-        val showTabs = backStack.lastOrNull() in TabRootScreens
         if (showTabs) {
             Box(modifier = Modifier.align(Alignment.BottomCenter)) {
                 BottomTabBar(
@@ -316,17 +338,22 @@ fun Nav() {
                             backStack.clear()
                             backStack.add(target)
                         }
-                    }
+                    },
+                    hazeState = hazeState
                 )
             }
         }
 
         if (showMiniPlayer) {
-            // 让开底部导航：底栏卡片 60dp + 6dp 留白 = 66dp（BottomTabBarHeight），
-            // MiniPlayer 自身还有 6dp 内边距，抬 80dp 刚好留出 ~8dp 间隙。
+            // 让开底部导航：有 tab 栏时抬到悬浮胶囊之上（112 + 8dp），
+            // 无 tab 栏的二级页只抬 80dp（贴底留白）。
             // 这里用 offset 而不是 padding —— padding 在这条链路上不生效（实测内容仍贴在底栏上）。
             val miniPlayerLift = with(LocalDensity.current) {
-                (BottomTabBarHeight + 14.dp).toPx()
+                (if (showTabs) {
+                    com.xmgo.music.presentation.shared_components.BottomOverlayReserve.MiniPlayerLiftWithTabs
+                } else {
+                    com.xmgo.music.presentation.shared_components.BottomOverlayReserve.MiniPlayerLiftNoTabs
+                }).toPx()
             }
             Box(
                 modifier = Modifier

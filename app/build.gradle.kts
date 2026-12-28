@@ -16,8 +16,8 @@ android {
         applicationId = "com.xmgo.music"
         minSdk = 26
         targetSdk = 37
-        versionCode = 19
-        versionName = "1.4.2"
+        versionCode = 20
+        versionName = "1.5.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -139,6 +139,8 @@ dependencies {
     implementation(libs.androidx.room.ktx)
     ksp(libs.androidx.room.compiler)
     implementation(libs.androidx.palette.ktx)
+    // 底部导航毛玻璃（对齐 XMSLEEP 的 AnimatedBottomNav 悬浮胶囊形态）
+    implementation(libs.haze)
 
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
 

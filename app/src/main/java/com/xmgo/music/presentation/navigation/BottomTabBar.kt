@@ -1,44 +1,31 @@
 package com.xmgo.music.presentation.navigation
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.foundation.background
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.TrendingUp
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeChild
 
 /** 底部四 tab。 */
 val TabRootScreens: List<Screen> = listOf(
@@ -57,166 +44,129 @@ private val TabItems = listOf(
     TabItem(Screen.Library, "我的", Icons.Rounded.LibraryMusic)
 )
 
+/** tab 的稳定 id（与 TabItems 顺序一致，用于 AnimatedBottomNav 的选中态）。 */
+private fun tabIdOf(screen: Screen?): Int = when (screen) {
+    Screen.Home -> 0
+    Screen.OnlinePlaylists -> 1
+    Screen.Search -> 2
+    Screen.Library -> 3
+    else -> 0
+}
+
 /**
- * 底栏整体高度（卡片 60dp + 底部留白 6dp）。
+ * 底栏整体占用高度（悬浮胶囊形态：胶囊 80dp + 离底 32dp）。
  *
  * MiniPlayer 需要抬到这个高度之上，二者共用此常量，避免各处硬编码不一致。
  */
-val BottomTabBarHeight = 66.dp
-
-/** 单个 tab 卡片的固定高度。 */
-private val TabCardHeight = 60.dp
-
-/** 卡片之间的间距（XMSLEEP 独立小卡风格：卡间距 4~6dp）。 */
-private val TabSpacing = 6.dp
-
-/** 底栏左右边距。 */
-private val TabHorizontalMargin = 12.dp
-
-/** 图标徽章尺寸（XMSLEEP 条目徽章为 40dp 圆角方块；底栏纵向排布，缩到 36dp）。 */
-private val BadgeSize = 36.dp
-
-/** 徽章圆角。 */
-private val BadgeCorner = 12.dp
+val BottomTabBarHeight = 112.dp
 
 /**
- * 底部导航（XMSLEEP 风格）。
+ * 底部导航（XMSLEEP 风格：滑入式胶囊 + 悬浮毛玻璃）。
  *
- * 与项目内其余 XMSLEEP 风格部件（设置条目卡、插件条目卡）保持同一套视觉语言：
- * - 每个 tab 是**独立的小圆角卡片**，互不拼接，卡间距 6dp；
- * - 卡片底色为 `surfaceVariant` 30%（未选中）/ `primaryContainer`（选中），**无阴影**；
- * - 卡内是「圆角方块图标徽章 + 文字」的竖排结构，
- *   徽章底为 `primary` 10%、图标为 `primary` 90%（选中时反色为 onPrimary）。
+ * 对齐 XMSLEEP 的 `AnimatedBottomNav`：
+ * - **滑入式胶囊**：选中项展开为「图标 + 文字」，胶囊底（primaryContainer）
+ *   跟随选中项平滑滑动；未选中项只留图标（文字透明度 0）。
+ * - **悬浮毛玻璃容器**：Android 12+ 且非风险机型时用 Haze 毛玻璃
+ *   （blurRadius 10dp + noise 0.16 + 0.5dp 渐变描边）；
+ *   能力不足时降级为贴底实心 `surfaceContainerHigh`（顶部 28dp 圆角 + 10dp 阴影），
+ *   两种形态各自成立，不会出现「一块实心色像坏掉」的效果。
  *
  * 关键修复：**不再区分「有歌在播 / 无歌在播」两种形态**。
- * 旧实现里播放时切到 `ShortNavigationBar(containerColor = Color.Transparent)`，
- * 容器透明导致底栏没有背景，条目外观也和胶囊态不一致；现在两态共用同一套卡片，
- * 任何时候都有背景、样式不变。
+ * 旧实现播放时切到 `ShortNavigationBar(containerColor = Color.Transparent)`，
+ * 容器透明导致底栏没有背景、条目外观也与另一态不一致；
+ * 现在任何时候都是同一套胶囊形态，永远有背景。
+ *
+ * @param hazeState 内容层的 Haze 采样源（由 Nav 层提供），毛玻璃模式下用于采样背后内容。
  */
 @Composable
 fun BottomTabBar(
     current: Screen?,
-    onSelect: (Screen) -> Unit
+    onSelect: (Screen) -> Unit,
+    hazeState: HazeState? = null
 ) {
-    Box(
+    val blurEnabled = BlurCapability.isSupported && hazeState != null
+    val navBarShape = if (blurEnabled) {
+        RoundedCornerShape(40.dp)
+    } else {
+        RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    }
+    val navBarBackgroundColor = MaterialTheme.colorScheme.surface
+
+    Surface(
         modifier = Modifier
             .fillMaxWidth()
-            // 底衬：整条底栏铺一层不透明背景，卡片自身的半透明底色叠加在它上面，
-            // 结果仍是实心——列表内容滚到底时不会从卡片「透」出来（老陈反馈的
-            // 「播放音乐时底 tab 没有背景」就是这种透底）。
-            .background(MaterialTheme.colorScheme.surface)
-            .windowInsetsPadding(WindowInsets.navigationBars)
-            .padding(horizontal = TabHorizontalMargin)
-            .padding(bottom = 6.dp),
-        contentAlignment = Alignment.Center
+            .then(
+                if (blurEnabled) {
+                    Modifier
+                        .windowInsetsPadding(WindowInsets.navigationBars)
+                        .padding(horizontal = 22.dp)
+                        .padding(bottom = 32.dp)
+                        .clip(RoundedCornerShape(40.dp))
+                        .hazeChild(
+                            state = hazeState!!
+                        ) {
+                            blurRadius = 10.dp
+                            noiseFactor = 0.16f
+                            backgroundColor = navBarBackgroundColor
+                        }
+                } else {
+                    Modifier
+                }
+            ),
+        color = if (blurEnabled) {
+            Color.Transparent
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerHigh
+        },
+        shape = navBarShape,
+        border = if (blurEnabled) {
+            BorderStroke(
+                width = 0.5.dp,
+                brush = Brush.verticalGradient(
+                    colors = listOf(
+                        MaterialTheme.colorScheme.surfaceVariant,
+                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
+                    )
+                )
+            )
+        } else {
+            null
+        },
+        shadowElevation = if (blurEnabled) 0.dp else 10.dp
     ) {
-        Row(
+        AnimatedBottomNav(
+            items = remember {
+                TabItems.mapIndexed { index, item ->
+                    AnimatedNavItem(id = index, icon = item.icon, label = item.label)
+                }
+            },
+            selectedId = remember(current) { tabIdOf(current) },
+            onItemSelected = { id ->
+                TabItems.getOrNull(id)?.let { onSelect(it.screen) }
+            },
             modifier = Modifier
                 .fillMaxWidth()
-                .selectableGroup(),
-            horizontalArrangement = Arrangement.spacedBy(TabSpacing)
-        ) {
-            TabItems.forEach { item ->
-                TabCard(
-                    item = item,
-                    selected = current == item.screen,
-                    onClick = { onSelect(item.screen) },
-                    modifier = Modifier.weight(1f)
+                .then(
+                    if (blurEnabled) {
+                        Modifier
+                    } else {
+                        // 贴底形态：导航栏本体延伸到屏幕底部，内容避开系统导航条
+                        Modifier.windowInsetsPadding(WindowInsets.navigationBars)
+                    }
                 )
-            }
-        }
-    }
-}
-
-/**
- * 单个 tab 卡片。
- *
- * 选中态用 `primaryContainer` 底 + 徽章反色实心 `primary`；
- * 未选中态用 `surfaceVariant` 30% 底 + 徽章 `primary` 10% 底。
- */
-@Composable
-private fun TabCard(
-    item: TabItem,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val containerColor by animateColorAsState(
-        targetValue = if (selected) {
-            MaterialTheme.colorScheme.primaryContainer
-        } else {
-            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
-        },
-        label = "tabContainer"
-    )
-    val badgeColor by animateColorAsState(
-        targetValue = if (selected) {
-            MaterialTheme.colorScheme.primary
-        } else {
-            MaterialTheme.colorScheme.primary.copy(alpha = 0.1f)
-        },
-        label = "tabBadge"
-    )
-    val iconTint by animateColorAsState(
-        targetValue = if (selected) {
-            MaterialTheme.colorScheme.onPrimary
-        } else {
-            MaterialTheme.colorScheme.primary.copy(alpha = 0.9f)
-        },
-        label = "tabIcon"
-    )
-    val labelColor by animateColorAsState(
-        targetValue = if (selected) {
-            MaterialTheme.colorScheme.onPrimaryContainer
-        } else {
-            MaterialTheme.colorScheme.onSurfaceVariant
-        },
-        label = "tabLabel"
-    )
-    val badgeSize by animateDpAsState(
-        targetValue = if (selected) BadgeSize else BadgeSize - 2.dp,
-        label = "tabBadgeSize"
-    )
-
-    val interactionSource = remember { MutableInteractionSource() }
-    Column(
-        modifier = modifier
-            .height(TabCardHeight)
-            .clip(RoundedCornerShape(20.dp))
-            .background(containerColor)
-            .selectable(
-                selected = selected,
-                interactionSource = interactionSource,
-                indication = androidx.compose.material3.ripple(),
-                role = Role.Tab,
-                onClick = onClick
-            )
-            .padding(vertical = 5.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        Box(
-            modifier = Modifier
-                .size(badgeSize)
-                .clip(RoundedCornerShape(BadgeCorner))
-                .background(badgeColor),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = item.icon,
-                contentDescription = null,
-                tint = iconTint,
-                modifier = Modifier.size(22.dp)
-            )
-        }
-        Text(
-            text = item.label,
-            fontSize = 11.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center,
-            color = labelColor,
-            modifier = Modifier.padding(top = 2.dp)
+                .height(80.dp),
+            selectedColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            unselectedColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+            pillColor = MaterialTheme.colorScheme.primaryContainer,
+            textColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            iconSize = 20.dp,
+            iconMargin = 4.dp,
+            itemPadding = 16.dp,
+            pillHeight = 48.dp,
+            textSize = 10.sp,
+            sideMargins = 16.dp,
+            minSpacing = 4.dp,
+            durationMillis = 220
         )
     }
 }
