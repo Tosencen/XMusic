@@ -127,20 +127,16 @@ fun LibraryScreen(
                         StatCard(
                             title = "最近播放",
                             subtitle = "今天 $recentCount 首",
-                            gradient = listOf(
-                                MaterialTheme.colorScheme.tertiaryContainer,
-                                MaterialTheme.colorScheme.surfaceContainer
-                            ),
+                            container = MaterialTheme.colorScheme.tertiaryContainer,
+                            content = MaterialTheme.colorScheme.onTertiaryContainer,
                             modifier = Modifier.weight(1f),
                             onClick = { onNavigate(Screen.Recent) }
                         )
                         StatCard(
                             title = "云端音乐",
                             subtitle = "未连接",
-                            gradient = listOf(
-                                MaterialTheme.colorScheme.surfaceContainerHighest,
-                                MaterialTheme.colorScheme.surfaceContainer
-                            ),
+                            container = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            content = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.weight(1f),
                             onClick = { onNavigate(Screen.CloudMusic) }
                         )
@@ -151,10 +147,8 @@ fun LibraryScreen(
                             subtitle = "首喜欢的歌",
                             value = favorites.size.toString(),
                             icon = Icons.Rounded.Favorite,
-                            gradient = listOf(
-                                MaterialTheme.colorScheme.primaryContainer,
-                                MaterialTheme.colorScheme.surfaceContainer
-                            ),
+                            container = MaterialTheme.colorScheme.primaryContainer,
+                            content = MaterialTheme.colorScheme.onPrimaryContainer,
                             modifier = Modifier.weight(1f),
                             onClick = { onNavigate(Screen.Favorites) }
                         )
@@ -162,10 +156,8 @@ fun LibraryScreen(
                             title = "下载",
                             subtitle = if (cached.isEmpty()) "还没有下载" else "已缓存 ${cached.size} 首",
                             tall = true,
-                            gradient = listOf(
-                                MaterialTheme.colorScheme.secondaryContainer,
-                                MaterialTheme.colorScheme.surfaceContainer
-                            ),
+                            container = MaterialTheme.colorScheme.secondaryContainer,
+                            content = MaterialTheme.colorScheme.onSecondaryContainer,
                             modifier = Modifier.weight(1f),
                             onClick = { onNavigate(Screen.CachedMusic) }
                         )
@@ -259,19 +251,19 @@ fun LibraryScreen(
 private fun StatCard(
     title: String,
     subtitle: String,
-    gradient: List<androidx.compose.ui.graphics.Color>,
+    container: androidx.compose.ui.graphics.Color,
+    content: androidx.compose.ui.graphics.Color,
     modifier: Modifier = Modifier,
     value: String? = null,
     icon: ImageVector? = null,
     tall: Boolean = false,
     onClick: () -> Unit
 ) {
-    val onCard = MaterialTheme.colorScheme.onSurface
     Column(
         modifier = modifier
             .height(if (value != null || tall) 176.dp else 92.dp)
             .clip(RoundedCornerShape(28.dp))
-            .background(Brush.verticalGradient(gradient))
+            .background(container)
             .clickable(onClick = onClick)
             .padding(16.dp),
         verticalArrangement = Arrangement.SpaceBetween
@@ -279,7 +271,7 @@ private fun StatCard(
         Text(
             text = title,
             style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-            color = onCard,
+            color = content,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
@@ -291,12 +283,12 @@ private fun StatCard(
                         modifier = Modifier
                             .size(44.dp)
                             .clip(MaterialShapes.Cookie9Sided.toShape())
-                            .background(MaterialTheme.colorScheme.onSurface)
+                            .background(content)
                     ) {
                         Icon(
                             imageVector = icon,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.surface,
+                            tint = container,
                             modifier = Modifier.size(24.dp)
                         )
                     }
@@ -304,14 +296,14 @@ private fun StatCard(
                 Text(
                     text = value,
                     style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
-                    color = onCard,
+                    color = content,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
-                    color = onCard.copy(alpha = 0.75f),
+                    color = content.copy(alpha = 0.85f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -320,7 +312,7 @@ private fun StatCard(
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodyMedium,
-                color = onCard.copy(alpha = 0.8f),
+                color = content.copy(alpha = 0.9f),
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )

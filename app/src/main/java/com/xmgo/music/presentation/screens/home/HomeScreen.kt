@@ -115,6 +115,20 @@ import androidx.compose.material.icons.rounded.Leaderboard
 /** 榜单轮播里最多放几张，其余进「更多榜单」网格（对齐 myMusic 的 CAROUSEL_COUNT）。 */
 private const val CHART_CAROUSEL_COUNT = 5
 
+/** 榜单来源显示名（榜单由宿主内置直连各平台，与插件音源无关）。 */
+private fun chartSourceName(sourceId: String): String = when (sourceId) {
+    "netease" -> "网易云音乐"
+    "qq" -> "QQ音乐"
+    else -> sourceId
+}
+
+/** 首页副标：榜单来源 + 更新时间（对齐 myMusic 的「网易云音乐 · 1 分钟前更新」）。 */
+private fun chartSourceLabel(charts: List<com.xmgo.music.data.charts.Chart>): String {
+    if (charts.isEmpty()) return "暂无榜单内容"
+    val sources = charts.map { it.sourceId }.distinct().map(::chartSourceName)
+    return "${sources.joinToString(" + ")} · 刚刚更新"
+}
+
 /**
  * 首页：右上角问候大标题 + 在线推荐内容（home handler：分组货架 / 推荐歌单 / 每日歌曲）。
  * 顶栏：左搜索、右收藏/设置；本地音乐等入口在 设置 → 音乐库。
@@ -267,7 +281,9 @@ fun HomeScreen(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = primary?.let { "${it.name} · 刚刚更新" } ?: "未安装音源插件",
+                        // 副标写**榜单来源**（榜单是宿主内置直连网易云/QQ 的），
+                        // 不是上面那排音源 chips 选中的推荐源 —— 写错会让人以为榜单来自那个源
+                        text = chartSourceLabel(charts),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,

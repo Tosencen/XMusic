@@ -60,8 +60,10 @@ fun Context.systemDarkColorScheme(): ColorScheme =
     }
 
 fun String.toPaletteStyle(): PaletteStyle = when (this) {
-    // 莫奈：风格取 Fidelity（贴近种子色），seed 由 Theme 层按主题动态提供
-    XmgoPaletteStyle.MONET -> PaletteStyle.Fidelity
+    // 莫奈：跟随当前封面取色。风格用 TonalSpot（柔和）而不是 Fidelity（保真）——
+    // Fidelity 会把种子色的高饱和度原样带进 container 色，浅色主题下 primaryContainer
+    // 会变成刺眼的深红。myMusic 默认也是 TonalSpot。
+    XmgoPaletteStyle.MONET -> PaletteStyle.TonalSpot
     XmgoPaletteStyle.EXPRESSIVE -> PaletteStyle.Expressive
     XmgoPaletteStyle.FIDELITY -> PaletteStyle.Fidelity
     XmgoPaletteStyle.TONAL_SPOT -> PaletteStyle.TonalSpot
