@@ -47,8 +47,15 @@ import com.xmgo.music.plugin.model.HomeContent
 import com.xmgo.music.plugin.model.OnlinePlaylist
 import com.xmgo.music.presentation.shared_components.EmptyState
 import com.xmgo.music.presentation.shared_components.MiniPlayerBottomReserve
+import com.xmgo.music.presentation.shared_components.ProviderChipsRow
 import com.xmgo.music.presentation.shared_components.SongRowSegmentGap
 import org.koin.compose.getKoin
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.rounded.Headphones
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 
 /** 歌单页（第二个 tab）：在线歌单浏览 —— 分组横向货架 + 推荐歌单两列网格。 */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -58,14 +65,18 @@ fun OnlinePlaylistsScreen(
 ) {
     val pluginManager: PluginManager = getKoin().get()
     val plugins by pluginManager.pluginsFlow.collectAsState()
-    val primary = plugins.firstOrNull { pluginManager.hasCapability(it.id, "home") }
-        ?: plugins.firstOrNull()
+    // 可切换的音源：只有带 home 能力的插件能拉歌单
+    val selectable = plugins.filter { pluginManager.hasCapability(it.id, "home") }
+    var selectedSourceId by remember { mutableStateOf<String?>(null) }
+    val primary = selectable.firstOrNull { it.id == selectedSourceId } ?: selectable.firstOrNull()
 
     var content by remember { mutableStateOf<HomeContent?>(null) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
+    // 「换一批」：递增即重新拉一次 home 内容
+    var refreshCount by remember { mutableStateOf(0) }
 
-    LaunchedEffect(primary?.id) {
+    LaunchedEffect(primary?.id, refreshCount) {
         if (primary == null) {
             loading = false
             return@LaunchedEffect
@@ -125,6 +136,54 @@ fun OnlinePlaylistsScreen(
                 ),
                 verticalArrangement = Arrangement.spacedBy(SongRowSegmentGap)
             ) {
+                // 音源切换 chips（对齐 myMusic 歌单页的音源行）
+                item(key = "chips") {
+                    ProviderChipsRow(
+                        plugins = selectable,
+                        selectedId = primary?.id,
+                        onSelect = { id -> selectedSourceId = id }
+                    )
+                }
+
+                // 「随便听听」大卡：随机打开一张推荐歌单（对齐 myMusic 的随机播放入口）
+                if (data.playlists.isNotEmpty()) {
+                    item(key = "shuffle") {
+                        val random = remember(data.playlists) { data.playlists.random() }
+                        ShuffleBannerCard(
+                            title = "随便听听",
+                            subtitle = "随机来一张「${random.name}」",
+                            onClick = { primary?.let { onOpenPlaylist(it.id, random) } }
+                        )
+                    }
+                }
+
+                // 「编辑推荐」全宽大图卡 + 换一批
+                if (data.playlists.isNotEmpty()) {
+                    item(key = "featured_hdr") {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 4.dp, top = 16.dp, bottom = 8.dp)
+                        ) {
+                            Text(
+                                text = "编辑推荐",
+                                style = MaterialTheme.typography.titleMedium
+                                    .copy(fontWeight = FontWeight.Bold),
+                                modifier = Modifier.weight(1f)
+                            )
+                            TextButton(onClick = { refreshCount++ }) {
+                                Text("换一批", style = MaterialTheme.typography.labelLarge)
+                            }
+                        }
+                    }
+                    item(key = "featured") {
+                        FeaturedPlaylistCard(data.playlists.first()) {
+                            primary?.let { onOpenPlaylist(it.id, data.playlists.first()) }
+                        }
+                    }
+                }
+
                 data.sections.forEach { section ->
                     item(key = "hdr_${section.title}") {
                         Text(
@@ -171,6 +230,143 @@ fun OnlinePlaylistsScreen(
                     }
                 }
             }
+        }
+    }
+}
+
+/**
+ * 「随便听听」大卡：柔和渐变底 + 28dp 圆角 + 圆形图标底 + 右侧圆形播放键。
+ *
+ * 对齐 myMusic 歌单页的「随便听听」入口卡。
+ */
+@Composable
+private fun ShuffleBannerCard(
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(28.dp))
+            .background(
+                Brush.horizontalGradient(
+                    listOf(
+                        MaterialTheme.colorScheme.primaryContainer,
+                        MaterialTheme.colorScheme.tertiaryContainer
+                    )
+                )
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 16.dp)
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(44.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f))
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Headphones,
+                contentDescription = null,
+                modifier = Modifier.size(22.dp),
+                tint = MaterialTheme.colorScheme.onSurface
+            )
+        }
+        Spacer(Modifier.width(14.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Spacer(Modifier.width(10.dp))
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(44.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.onSurface)
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.PlayArrow,
+                contentDescription = "随便听听",
+                modifier = Modifier.size(24.dp),
+                tint = MaterialTheme.colorScheme.surface
+            )
+        }
+    }
+}
+
+/**
+ * 全宽大图歌单卡：封面铺满 + 底部渐变遮罩 + 歌单名 + 副标。
+ *
+ * 对齐 myMusic 歌单页的「编辑推荐」大图卡（28dp 圆角）。
+ */
+@Composable
+private fun FeaturedPlaylistCard(playlist: OnlinePlaylist, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(196.dp)
+            .clip(RoundedCornerShape(28.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .clickable(onClick = onClick)
+    ) {
+        if (playlist.artworkUrl != null) {
+            AsyncImage(
+                model = playlist.artworkUrl,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+        // 底部渐变遮罩，保证文字可读
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        0.45f to Color.Transparent,
+                        1f to Color.Black.copy(alpha = 0.72f)
+                    )
+                )
+        )
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(16.dp)
+        ) {
+            Text(
+                text = playlist.name,
+                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                color = Color.White,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = playlist.description.ifBlank {
+                    listOfNotNull(
+                        playlist.ownerName,
+                        playlist.trackCount.takeIf { it > 0 }?.let { "$it 首" },
+                        playlist.playCount.takeIf { it > 0 }?.let { "$it 次播放" }
+                    ).joinToString(" · ").ifBlank { "推荐歌单" }
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = Color.White.copy(alpha = 0.85f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }

@@ -29,20 +29,25 @@ import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.MaterialShapes
+import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.xmgo.music.data.cache.CachedMusicStore
 import com.xmgo.music.data.datastore.FavoritesStore
@@ -64,13 +69,16 @@ fun LibraryScreen(
     val recentStore: RecentStore = getKoin().get()
     val recentPlayDao: RecentPlayDao = getKoin().get()
     val cachedMusicStore: CachedMusicStore = getKoin().get()
+    val playlistRepository: com.xmgo.music.data.playlists.PlaylistRepository = getKoin().get()
 
     val favorites by favoritesStore.favorites.collectAsState(initial = emptyList())
     val onlineRecents by recentStore.recents.collectAsState(initial = emptyList())
     val cloudRecents by recentStore.cloudRecents.collectAsState(initial = emptyList())
     val localRecents by recentPlayDao.observeCount().collectAsState(initial = 0)
     val cached by cachedMusicStore.cached.collectAsState()
+    val playlists by playlistRepository.observePlaylists().collectAsState(initial = emptyList())
     val recentCount = localRecents + onlineRecents.size + cloudRecents.size
+    val playlistCount = playlists.size
 
     Scaffold(
         topBar = {
@@ -113,89 +121,54 @@ fun LibraryScreen(
             verticalArrangement = Arrangement.spacedBy(SongRowSegmentGap)
         ) {
             item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(SongRowSegmentGap)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(184.dp)
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(MaterialTheme.colorScheme.tertiaryContainer)
-                            .clickable { onNavigate(Screen.Favorites) }
-                            .padding(16.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Favorite,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onTertiaryContainer,
-                            modifier = Modifier.size(36.dp)
+                // 2×2 彩色卡片矩阵（对齐 myMusic「我的」页的 shape-by-type 卡片）
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        StatCard(
+                            title = "最近播放",
+                            subtitle = "今天 $recentCount 首",
+                            gradient = listOf(
+                                MaterialTheme.colorScheme.tertiaryContainer,
+                                MaterialTheme.colorScheme.surfaceContainer
+                            ),
+                            modifier = Modifier.weight(1f),
+                            onClick = { onNavigate(Screen.Recent) }
                         )
-                        Column(modifier = Modifier.align(Alignment.BottomStart)) {
-                            Text(
-                                text = "${favorites.size}",
-                                style = MaterialTheme.typography.headlineLarge
-                                    .copy(fontWeight = FontWeight.Bold),
-                                color = MaterialTheme.colorScheme.onTertiaryContainer
-                            )
-                            Text(
-                                text = "首喜欢的歌",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onTertiaryContainer
-                            )
-                        }
+                        StatCard(
+                            title = "云端音乐",
+                            subtitle = "未连接",
+                            gradient = listOf(
+                                MaterialTheme.colorScheme.surfaceContainerHighest,
+                                MaterialTheme.colorScheme.surfaceContainer
+                            ),
+                            modifier = Modifier.weight(1f),
+                            onClick = { onNavigate(Screen.CloudMusic) }
+                        )
                     }
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(184.dp),
-                        verticalArrangement = Arrangement.spacedBy(SongRowSegmentGap)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(MaterialTheme.colorScheme.primaryContainer)
-                                .clickable { onNavigate(Screen.Recent) }
-                                .padding(16.dp)
-                        ) {
-                            Column(modifier = Modifier.align(Alignment.CenterStart)) {
-                                Text(
-                                    text = "最近播放",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer
-                                )
-                                Text(
-                                    text = "今天 $recentCount 首",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer
-                                )
-                            }
-                        }
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(MaterialTheme.colorScheme.secondaryContainer)
-                                .clickable { onNavigate(Screen.CachedMusic) }
-                                .padding(16.dp)
-                        ) {
-                            Column(modifier = Modifier.align(Alignment.CenterStart)) {
-                                Text(
-                                    text = "下载",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer
-                                )
-                                Text(
-                                    text = if (cached.isEmpty()) "还没有下载" else "已缓存 ${cached.size} 首",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer
-                                )
-                            }
-                        }
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        StatCard(
+                            title = "喜欢的歌",
+                            subtitle = "首喜欢的歌",
+                            value = favorites.size.toString(),
+                            icon = Icons.Rounded.Favorite,
+                            gradient = listOf(
+                                MaterialTheme.colorScheme.primaryContainer,
+                                MaterialTheme.colorScheme.surfaceContainer
+                            ),
+                            modifier = Modifier.weight(1f),
+                            onClick = { onNavigate(Screen.Favorites) }
+                        )
+                        StatCard(
+                            title = "下载",
+                            subtitle = if (cached.isEmpty()) "还没有下载" else "已缓存 ${cached.size} 首",
+                            tall = true,
+                            gradient = listOf(
+                                MaterialTheme.colorScheme.secondaryContainer,
+                                MaterialTheme.colorScheme.surfaceContainer
+                            ),
+                            modifier = Modifier.weight(1f),
+                            onClick = { onNavigate(Screen.CachedMusic) }
+                        )
                     }
                 }
                 Spacer(Modifier.height(16.dp))
@@ -203,11 +176,11 @@ fun LibraryScreen(
 
             val rows = listOf(
                 LibraryRow("本地音乐", "扫描手机里的音乐", Icons.Rounded.Folder) { onNavigate(Screen.Local) },
-                LibraryRow("网盘音乐", "阿里云盘直连播放", Icons.Rounded.Cloud) { onNavigate(Screen.CloudMusic) },
-                LibraryRow("自建歌单", "混排本地、插件与网盘", Icons.Rounded.PlaylistAdd) { onNavigate(Screen.Playlists) },
-                LibraryRow("下载与缓存", "离线歌曲与分组", Icons.Rounded.Download) { onNavigate(Screen.CachedMusic) },
+                LibraryRow("网盘音乐", "阿里云盘直连播放", Icons.Rounded.Cloud, trailing = "未连接") { onNavigate(Screen.CloudMusic) },
+                LibraryRow("自建歌单", "混排本地、插件与网盘", Icons.Rounded.PlaylistAdd, trailing = "${playlistCount} 个") { onNavigate(Screen.Playlists) },
+                LibraryRow("下载与缓存", "离线歌曲与分组", Icons.Rounded.Download, trailing = "${cached.size} 首") { onNavigate(Screen.CachedMusic) },
                 LibraryRow("均衡器", "预设与频段增益", Icons.Rounded.Equalizer) { onNavigate(Screen.Equalizer) },
-                LibraryRow("历史", "最近播放记录", Icons.Rounded.History) { onNavigate(Screen.Recent) },
+                LibraryRow("历史", "最近播放记录", Icons.Rounded.History, trailing = "$recentCount 首") { onNavigate(Screen.Recent) },
                 LibraryRow("设置", "外观、插件与关于", Icons.Rounded.Settings) { onNavigate(Screen.Settings) }
             )
             items(rows.size) { index ->
@@ -249,6 +222,16 @@ fun LibraryScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
+                    if (row.trailing != null) {
+                        Text(
+                            text = row.trailing,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(Modifier.width(8.dp))
+                    }
                     Icon(
                         imageVector = Icons.Rounded.ChevronRight,
                         contentDescription = null,
@@ -260,9 +243,95 @@ fun LibraryScreen(
     }
 }
 
+
+/**
+ * 「我的」页的统计卡：柔和渐变底 + 28dp 圆角。
+ *
+ * 两种形态对齐 myMusic：
+ * - 紧凑卡（无 value / icon）：标题 + 副标，用于「最近播放」「云端音乐」。
+ * - 主卡（有 value / icon）：标题 + 异形图标底 + 大数值 + 副标，用于「喜欢的歌」。
+ *
+ * 异形图标底用 Material3 Expressive 的 [MaterialShapes.Cookie9Sided]，
+ * 与 myMusic 的 ShapeIcon 同源。
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun StatCard(
+    title: String,
+    subtitle: String,
+    gradient: List<androidx.compose.ui.graphics.Color>,
+    modifier: Modifier = Modifier,
+    value: String? = null,
+    icon: ImageVector? = null,
+    tall: Boolean = false,
+    onClick: () -> Unit
+) {
+    val onCard = MaterialTheme.colorScheme.onSurface
+    Column(
+        modifier = modifier
+            .height(if (value != null || tall) 176.dp else 92.dp)
+            .clip(RoundedCornerShape(28.dp))
+            .background(Brush.verticalGradient(gradient))
+            .clickable(onClick = onClick)
+            .padding(16.dp),
+        verticalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+            color = onCard,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        if (value != null) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                if (icon != null) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(MaterialShapes.Cookie9Sided.toShape())
+                            .background(MaterialTheme.colorScheme.onSurface)
+                    ) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.surface,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
+                }
+                Text(
+                    text = value,
+                    style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
+                    color = onCard,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = onCard.copy(alpha = 0.75f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        } else {
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodyMedium,
+                color = onCard.copy(alpha = 0.8f),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
 private data class LibraryRow(
     val title: String,
     val subtitle: String,
     val icon: ImageVector,
+    val trailing: String? = null,
     val onClick: () -> Unit
 )

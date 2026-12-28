@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -37,6 +38,9 @@ import com.xmgo.music.utils.navPredictivePopTransform
 import com.xmgo.music.utils.navPushTransform
 import com.xmgo.music.utils.navigateBack
 import org.koin.compose.getKoin
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
+import kotlin.math.roundToInt
 
 private val screenTransitionMetadata =
     NavDisplay.transitionSpec { navPushTransform } +
@@ -205,7 +209,8 @@ fun Nav() {
                         onNavigateToDetail = { kind, sourceId, id, title ->
                             backStack.navigate(Screen.OnlineDetail(kind, sourceId, id, title))
                         },
-                        showBackButton = backStack.size > 1
+                        showBackButton = backStack.size > 1,
+                        onOpenSettings = { backStack.navigate(Screen.Settings) }
                     )
                 }
 
@@ -323,12 +328,16 @@ fun Nav() {
         }
 
         if (showMiniPlayer) {
+            // 让开底部导航：贴底导航条约 64dp，悬浮胶囊 64dp + 离底 16dp。
+            // 这里用 offset 而不是 padding —— padding 在这条链路上不生效（实测内容仍贴在底栏上）。
+            val miniPlayerLift = with(LocalDensity.current) {
+                (if (hasPlayingSong) 72.dp else 88.dp).toPx()
+            }
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    // 让开底部导航：贴底导航条 64dp；悬浮胶囊 64dp + 离底 16dp
-                    .padding(bottom = if (showTabs) 88.dp else 56.dp)
                     .navigationBarsPadding()
+                    .offset { IntOffset(0, -miniPlayerLift.roundToInt()) }
             ) {
                 MiniPlayer(
                     playerController = playerController,

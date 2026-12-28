@@ -97,6 +97,7 @@ import com.xmgo.music.presentation.navigation.Screen
 import com.xmgo.music.presentation.shared_components.CircleBackdropWavyIndicator
 import com.xmgo.music.presentation.shared_components.MiniPlayerBottomReserve
 import com.xmgo.music.presentation.shared_components.ResolvingIndicator
+import com.xmgo.music.presentation.shared_components.ProviderChipsRow
 import com.xmgo.music.presentation.shared_components.SongActionsMenu
 import com.xmgo.music.presentation.shared_components.stableKeys
 import com.xmgo.music.presentation.shared_components.SongRow
@@ -104,6 +105,10 @@ import com.xmgo.music.presentation.shared_components.SongRowSegmentGap
 import com.xmgo.music.presentation.shared_components.rememberStagedPlayer
 import java.util.Calendar
 import org.koin.compose.getKoin
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MaterialShapes
+import androidx.compose.material3.toShape
 
 /**
  * 首页：右上角问候大标题 + 在线推荐内容（home handler：分组货架 / 推荐歌单 / 每日歌曲）。
@@ -221,31 +226,23 @@ fun HomeScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text(
-                            text = "推荐",
-                            style = MaterialTheme.typography.displaySmall
-                                .copy(fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = primary?.let { "${it.name} · 刚刚更新" } ?: "未安装音源插件",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                },
-                actions = {
+            // 参考项目的 PageScaffold：图标行在上、大标题 + 副标在下（手机版大标题布局）
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .padding(top = 4.dp, bottom = 4.dp)
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.End,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(end = 4.dp)
+                ) {
                     IconButton(onClick = { refreshTick++ }) {
                         Icon(
                             imageVector = Icons.Rounded.Refresh,
-                            contentDescription = "刷新"
+                            contentDescription = "刷新榜单"
                         )
                     }
                     IconButton(onClick = onNavigateToSettings) {
@@ -254,11 +251,25 @@ fun HomeScreen(
                             contentDescription = "设置"
                         )
                     }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface
-                )
-            )
+                }
+                Column(modifier = Modifier.padding(horizontal = 16.dp)) {
+                    Text(
+                        text = "榜单",
+                        style = MaterialTheme.typography.displaySmall
+                            .copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = primary?.let { "${it.name} · 刚刚更新" } ?: "未安装音源插件",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
         }
     ) { padding ->
         val refreshState = rememberPullToRefreshState()
@@ -713,39 +724,6 @@ private fun PlaylistCard(playlist: OnlinePlaylist, modifier: Modifier = Modifier
     }
 }
 
-@Composable
-private fun ProviderChipsRow(
-    plugins: List<com.xmgo.music.plugin.model.InstalledPlugin>,
-    selectedId: String?,
-    onSelect: (String) -> Unit
-) {
-    LazyRow(
-        contentPadding = PaddingValues(horizontal = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        items(plugins, key = { it.id }) { plugin ->
-            val selected = plugin.id == selectedId
-            FilterChip(
-                selected = selected,
-                onClick = { onSelect(plugin.id) },
-                label = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (selected) {
-                            Icon(
-                                imageVector = Icons.Rounded.Check,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                        }
-                        Text(plugin.name)
-                    }
-                }
-            )
-        }
-    }
-}
-
 /**
  * 榜单多宽度轮播（Material3 Expressive 的 HorizontalMultiBrowseCarousel）。
  *
@@ -783,28 +761,48 @@ private fun ChartCarousel(
                 .clip(RoundedCornerShape(28.dp))
                 .clickable { onSelectChart(chart.id) }
         ) {
-            // 封面
-            if (chart.coverUrl != null) {
-                AsyncImage(
-                    model = chart.coverUrl,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
-            } else {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(
-                                    MaterialTheme.colorScheme.primaryContainer,
-                                    MaterialTheme.colorScheme.tertiaryContainer
-                                )
-                            )
-                        )
-                )
-            }
+            // 封面：程序生成的渐变底 + 居中白色大字（对齐 myMusic 真机的榜单卡），
+            // 不依赖外部封面图 —— 各平台给的榜单封面风格不一，深色艺术字叠白字会打架。
+            val gradient = chartGradient(index)
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Brush.verticalGradient(gradient))
+            )
+            // 半透明水印大字（装饰）
+            Text(
+                text = chart.name,
+                style = MaterialTheme.typography.headlineLarge,
+                fontWeight = FontWeight.Black,
+                color = Color.White.copy(alpha = 0.22f),
+                maxLines = 1,
+                overflow = TextOverflow.Clip,
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .offset(y = 30.dp)
+                    .padding(start = 8.dp)
+                    .width(240.dp)
+            )
+            // 居中白色大字标题
+            Text(
+                text = chart.name,
+                style = MaterialTheme.typography.headlineLarge.copy(
+                    fontWeight = FontWeight.Black,
+                    // 渐变底深浅不一，白字加投影保证可读
+                    shadow = Shadow(
+                        color = Color.Black.copy(alpha = 0.35f),
+                        offset = Offset(0f, 2f),
+                        blurRadius = 10f
+                    )
+                ),
+                color = Color.White,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .padding(horizontal = 14.dp)
+            )
 
             // 底部渐变遮罩：透明 → surfaceContainer 94%
             Box(
@@ -814,7 +812,7 @@ private fun ChartCarousel(
                     .background(
                         Brush.verticalGradient(
                             0.4f to caption.copy(alpha = 0f),
-                            1f to caption.copy(alpha = 0.94f)
+                            1f to caption.copy(alpha = 0.55f)
                         )
                     )
             )
@@ -838,10 +836,11 @@ private fun ChartCarousel(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                    // 对齐 myMusic：榜单副标是更新频率，没有热度数据时显示「刚刚更新」
                     val detail = if (chart.hotCount > 0) {
                         "${chart.hotCount / 10000} 万热度"
                     } else {
-                        "${chart.songs.size} 首"
+                        "刚刚更新"
                     }
                     if (detail.isNotBlank()) {
                         Text(
@@ -897,10 +896,27 @@ private fun captionAlpha(size: Float, min: Float, max: Float): Float {
 }
 
 /**
+ * 榜单卡的渐变配色：按序号取主题色（深 → 浅），
+ * 对齐 myMusic 榜单卡「纯色渐变底 + 居中白色大字」的观感。
+ */
+@Composable
+private fun chartGradient(index: Int): List<Color> {
+    val scheme = MaterialTheme.colorScheme
+    val pairs = listOf(
+        scheme.primary to scheme.primaryContainer,
+        scheme.tertiary to scheme.tertiaryContainer,
+        scheme.secondary to scheme.secondaryContainer
+    )
+    val (from, to) = pairs[index % pairs.size]
+    return listOf(from, to)
+}
+
+/**
  * 榜单第一名的大卡行：左侧 NO.1 序号、中间歌名 + 歌手 + 播放键、右侧圆形封面。
  *
- * 对齐 myMusic 的榜单大卡：圆角 28dp、序号与歌名分列、播放键落在歌名下方、封面是圆的。
+ * 对齐 myMusic 的榜单大卡：圆角 28dp、序号与歌名分列、播放键落在歌名下方、封面是异形花瓣。
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun FeaturedRankCard(
     song: Song,
@@ -963,10 +979,11 @@ private fun FeaturedRankCard(
             }
         }
         Spacer(modifier = Modifier.width(12.dp))
+        // 封面用异形花瓣裁剪（Material3 Expressive 的 Cookie9Sided），对齐 myMusic 的榜首大卡
         Box(
             modifier = Modifier
                 .size(72.dp)
-                .clip(CircleShape)
+                .clip(MaterialShapes.Cookie9Sided.toShape())
                 .background(MaterialTheme.colorScheme.surfaceVariant)
         ) {
             song.artworkUrl?.let {

@@ -36,6 +36,22 @@ class SearchHistoryStore(private val dataStore: DataStore<Preferences>) {
         }
     }
 
+    /** 删掉单条历史（搜索页历史 chip 上的 ×）。 */
+    suspend fun remove(query: String) {
+        val q = query.trim()
+        if (q.isEmpty()) return
+        dataStore.edit { prefs ->
+            val current = decodeListOrNull(json, prefs[key], listSerializer)
+                ?: return@edit // 原值损坏：不覆盖
+            val kept = current.filterNot { it.equals(q, ignoreCase = true) }
+            if (kept.isEmpty()) {
+                prefs.remove(key)
+            } else {
+                prefs[key] = json.encodeToString(listSerializer, kept)
+            }
+        }
+    }
+
     suspend fun clear() {
         dataStore.edit { it.remove(key) }
     }

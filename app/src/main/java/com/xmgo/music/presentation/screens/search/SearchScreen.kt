@@ -34,6 +34,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -86,6 +87,7 @@ import com.xmgo.music.presentation.shared_components.MiniPlayerBottomReserve
 import com.xmgo.music.presentation.shared_components.SongRow
 import com.xmgo.music.presentation.shared_components.SongRowSegmentGap
 import com.xmgo.music.presentation.shared_components.SourcePickerSheet
+import com.xmgo.music.presentation.shared_components.ToggleChipRow
 import com.xmgo.music.presentation.shared_components.rememberStagedPlayer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -95,6 +97,17 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.koin.compose.getKoin
+import androidx.compose.foundation.border
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
 
 /** 歌曲质量分：字段越全、标题匹配越准、主音源越靠前 = 越优。 */
 private fun Song.rankScore(query: String, primary: String): Int {
@@ -198,7 +211,8 @@ private fun AlbumHit.rankScore(query: String, primary: String): Int {
 fun SearchScreen(
     onNavigateUp: () -> Unit,
     onNavigateToDetail: (kind: String, sourceId: String, id: String, title: String) -> Unit,
-    showBackButton: Boolean = true
+    showBackButton: Boolean = true,
+    onOpenSettings: () -> Unit = {}
 ) {
     val pluginManager: PluginManager = getKoin().get()
     val playerController: PlayerController = getKoin().get()
@@ -552,74 +566,45 @@ fun SearchScreen(
                         visible = showBackButton && !inputFocused,
                         onNavigateUp = onNavigateUp
                     )
-                    // Material 3 搜索规范：清除 × 与加载态放框内 trailingIcon；
-                    // 提交走键盘「搜索」键，无框外按钮
-                    OutlinedTextField(
+                    // 自绘搜索框：28dp 圆角 + surfaceContainerHigh 底 + 聚焦时 primary 描边。
+                    // 用 BasicTextField 而非 OutlinedTextField，才能把「图标在框内」做成参考项目的形态。
+                    SearchField(
                         value = query,
                         onValueChange = { query = it },
-                        singleLine = true,
-                        placeholder = { Text("搜索歌曲/歌手/专辑") },
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Text,
-                            imeAction = ImeAction.Search
-                        ),
-                        keyboardActions = KeyboardActions(onSearch = {
+                        onSubmit = {
                             if (query.isNotBlank()) {
                                 focusManager.clearFocus()
                                 searchAll()
                             }
-                        }),
-                        trailingIcon = {
-                            when {
-                                loading -> CircularProgressIndicator(
-                                    modifier = Modifier.size(22.dp),
-                                    strokeWidth = 2.dp
+                        },
+                        onClear = { query = "" },
+                        onRecognize = {
+                            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                                putExtra(
+                                    RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                                    RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
                                 )
-                                // 点 × 清空并保持焦点，回到历史/热搜视图
-                                query.isNotEmpty() -> IconButton(onClick = { query = "" }) {
-                                    Icon(
-                                        Icons.Rounded.Close,
-                                        contentDescription = "清除"
-                                    )
-                                }
-                                // 语音搜索：与清除按钮互斥（仅无关键词时展示）
-                                else -> IconButton(onClick = {
-                                    val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                                        putExtra(
-                                            RecognizerIntent.EXTRA_LANGUAGE_MODEL,
-                                            RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
-                                        )
-                                        putExtra(RecognizerIntent.EXTRA_LANGUAGE, "zh-CN")
-                                        putExtra(RecognizerIntent.EXTRA_PROMPT, "说出歌名或歌手")
-                                    }
-                                    runCatching { speechLauncher.launch(intent) }.onFailure {
-                                        Toast.makeText(context, "当前设备不支持语音输入", Toast.LENGTH_SHORT).show()
-                                    }
-                                }) {
-                                    Icon(
-                                        Icons.Rounded.Mic,
-                                        contentDescription = "语音搜索"
-                                    )
-                                }
+                                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "zh-CN")
+                                putExtra(RecognizerIntent.EXTRA_PROMPT, "说出歌名或歌手")
+                            }
+                            runCatching { speechLauncher.launch(intent) }.onFailure {
+                                Toast.makeText(context, "当前设备不支持语音输入", Toast.LENGTH_SHORT).show()
                             }
                         },
-                        modifier = Modifier
-                            .weight(1f)
-                            .onFocusChanged { inputFocused = it.isFocused }
+                        loading = loading,
+                        focused = inputFocused,
+                        onFocusedChange = { inputFocused = it },
+                        modifier = Modifier.weight(1f)
                     )
                 }
 
-                // 类目：按钮式切换（切换即重搜），居中展示
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp)
-                ) {
-                    CategoryChip("歌曲", selected = tab == 0) { tab = 0 }
-                    CategoryChip("歌手", selected = tab == 1) { tab = 1 }
-                    CategoryChip("专辑", selected = tab == 2) { tab = 2 }
-                }
+                // 类目：分段 chip 组（切换即重搜），选中为实心主色，对齐 myMusic 的 KindToggle
+                ToggleChipRow(
+                    options = SearchKinds.map { it.label },
+                    selectedIndex = tab,
+                    onSelect = { tab = it },
+                    modifier = Modifier.padding(vertical = 6.dp)
+                )
 
                 if (tab == 0 && songs.isNotEmpty()) {
                     Row(
@@ -650,10 +635,15 @@ fun SearchScreen(
                     query.isBlank() -> HistoryAndHotSearch(
                         history = history,
                         words = hotWords,
+                        platformNames = plugins.map { it.name },
                         onPick = { word -> query = word },
                         onClearHistory = {
                             scope.launch { searchHistoryStore.clear() }
-                        }
+                        },
+                        onRemoveHistory = { word ->
+                            scope.launch { searchHistoryStore.remove(word) }
+                        },
+                        onAdjustPlatforms = onOpenSettings
                     )
 
                     else -> {
@@ -734,13 +724,108 @@ fun SearchScreen(
     }
 }
 
+/** 搜索类目（分段控件）。顺序即 tab 索引：0 歌曲 / 1 歌手 / 2 专辑。 */
+private enum class SearchKind(val label: String) {
+    Song("歌曲"),
+    Artist("歌手"),
+    Album("专辑")
+}
+
+private val SearchKinds = listOf(SearchKind.Song, SearchKind.Artist, SearchKind.Album)
+
+/**
+ * 自绘搜索框：28dp 圆角 + surfaceContainerHigh 底 + 聚焦时 primary 描边。
+ *
+ * 对齐 myMusic 的 SearchField：搜索图标在框内左侧，语音 / 清除在框内右侧。
+ * 用 BasicTextField 而非 OutlinedTextField——OutlinedTextField 的描边与内置图标位
+ * 达不到参考项目的「大圆角胶囊」观感。
+ */
 @Composable
-private fun CategoryChip(label: String, selected: Boolean, onClick: () -> Unit) {
-    FilterChip(
-        selected = selected,
-        onClick = onClick,
-        label = { Text(label) }
-    )
+private fun SearchField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    onSubmit: () -> Unit,
+    onClear: () -> Unit,
+    onRecognize: () -> Unit,
+    loading: Boolean,
+    focused: Boolean,
+    onFocusedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val shape = RoundedCornerShape(28.dp)
+    Row(
+        modifier = modifier
+            .heightIn(min = 56.dp)
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .then(
+                if (focused) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, shape)
+                else Modifier
+            )
+            .padding(start = 16.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.Search,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(Modifier.width(12.dp))
+        BasicTextField(
+            value = value,
+            onValueChange = onValueChange,
+            singleLine = true,
+            textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
+            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Text,
+                imeAction = ImeAction.Search
+            ),
+            keyboardActions = KeyboardActions(onSearch = { onSubmit() }),
+            modifier = Modifier
+                .weight(1f)
+                .padding(vertical = 14.dp)
+                .onFocusChanged { onFocusedChange(it.isFocused) },
+            decorationBox = { inner ->
+                Box {
+                    if (value.isEmpty()) {
+                        Text(
+                            text = "搜索歌曲、歌手、专辑",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    inner()
+                }
+            }
+        )
+        if (loading) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(22.dp),
+                strokeWidth = 2.dp
+            )
+            Spacer(Modifier.width(8.dp))
+        } else {
+            IconButton(onClick = onRecognize) {
+                Icon(
+                    imageVector = Icons.Rounded.Mic,
+                    contentDescription = "语音搜索",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            if (value.isNotEmpty()) {
+                IconButton(onClick = onClear) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = "清除搜索",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -764,8 +849,11 @@ private fun AnimatedBackIcon(visible: Boolean, onNavigateUp: () -> Unit) {
 private fun HistoryAndHotSearch(
     history: List<String>,
     words: List<String>,
+    platformNames: List<String>,
     onPick: (String) -> Unit,
-    onClearHistory: () -> Unit
+    onClearHistory: () -> Unit,
+    onRemoveHistory: (String) -> Unit,
+    onAdjustPlatforms: () -> Unit
 ) {
     if (history.isEmpty() && words.isEmpty()) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -785,63 +873,181 @@ private fun HistoryAndHotSearch(
                 )
             }
         }
-        return
-    }
-    LazyColumn(
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = MiniPlayerBottomReserve)
-    ) {
-        if (history.isNotEmpty()) {
-            item {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
+    } else {
+        LazyColumn(
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = MiniPlayerBottomReserve)
+        ) {
+            if (history.isNotEmpty()) {
+                item {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "最近搜索",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(onClick = onClearHistory) {
+                            Text("清除", style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        history.forEach { word ->
+                            HistoryChip(
+                                text = word,
+                                onClick = { onPick(word) },
+                                onRemove = { onRemoveHistory(word) }
+                            )
+                        }
+                    }
+                }
+            } else {
+                item {
                     Text(
-                        text = "搜索历史",
+                        text = "搜索记录只保存在本机，不上传，也不参与歌单同步。",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 4.dp)
+                    )
+                }
+            }
+            if (words.isNotEmpty()) {
+                item {
+                    Text(
+                        text = "热门搜索",
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.padding(top = 16.dp)
                     )
-                    TextButton(onClick = onClearHistory) {
-                        Text("清空", style = MaterialTheme.typography.labelMedium)
+                    Spacer(modifier = Modifier.height(8.dp))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        words.forEachIndexed { index, word ->
+                            HotKeywordChip(rank = index + 1, text = word) { onPick(word) }
+                        }
                     }
                 }
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    history.forEach { word ->
-                        FilterChip(
-                            selected = false,
-                            onClick = { onPick(word) },
-                            label = { Text(word) }
-                        )
-                    }
-                }
+            }
+            // 聚合平台说明块：告诉用户一次搜索会同时打几个源，并给出调整入口
+            item {
+                PlatformsNote(platformNames = platformNames, onAdjust = onAdjustPlatforms)
             }
         }
-        if (words.isNotEmpty()) {
-            item {
-                Text(
-                    text = "热门搜索",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.padding(top = 16.dp)
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    words.forEach { word ->
-                        FilterChip(
-                            selected = false,
-                            onClick = { onPick(word) },
-                            label = { Text(word) }
-                        )
-                    }
-                }
-            }
+    }
+}
+
+/**
+ * 热门搜索词：带序号徽标，前三名用主色强调（对齐 myMusic 的 HotKeywordChip）。
+ */
+@Composable
+private fun HotKeywordChip(rank: Int, text: String, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(12.dp)
+    Row(
+        modifier = Modifier
+            .heightIn(min = 40.dp)
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Text(
+            text = rank.toString(),
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.primary
+        )
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.widthIn(max = 200.dp)
+        )
+    }
+}
+
+/** 历史搜索词：描边胶囊 + 历史图标 + 单条删除（对齐 myMusic 的 HistoryChip）。 */
+@Composable
+private fun HistoryChip(text: String, onClick: () -> Unit, onRemove: () -> Unit) {
+    val shape = RoundedCornerShape(12.dp)
+    Row(
+        modifier = Modifier
+            .heightIn(min = 40.dp)
+            .clip(shape)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
+            .clickable(onClick = onClick)
+            .padding(start = 12.dp, end = 0.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.History,
+            contentDescription = null,
+            modifier = Modifier.size(18.dp),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.widthIn(max = 200.dp)
+        )
+        IconButton(onClick = onRemove, modifier = Modifier.size(36.dp)) {
+            Icon(
+                imageVector = Icons.Rounded.Close,
+                contentDescription = "删除搜索记录“$text”",
+                modifier = Modifier.size(16.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+/**
+ * 聚合平台说明块：告诉用户一次搜索会同时打几个源，并给出调整入口
+ * （对齐 myMusic 的 PlatformsNote）。
+ */
+@Composable
+private fun PlatformsNote(platformNames: List<String>, onAdjust: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 20.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(start = 4.dp)
+        ) {
+            Text(
+                text = if (platformNames.isEmpty()) "还没有启用参与聚合的平台"
+                else "同时搜索 ${platformNames.size} 个平台",
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium
+            )
+            Text(
+                text = platformNames.joinToString("、").ifBlank { "到「设置」里打开至少一个平台。" },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        TextButton(onClick = onAdjust) {
+            Text("调整", style = MaterialTheme.typography.labelLarge)
         }
     }
 }
