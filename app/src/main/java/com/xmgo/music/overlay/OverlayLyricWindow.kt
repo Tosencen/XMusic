@@ -29,7 +29,8 @@ import com.xmgo.music.presentation.theme.AppThemePalette
 
 /**
  * 悬浮歌词系统窗（对齐 qplayer OverlayLyricWindow）：
- * SYSTEM_ALERT_WINDOW + TYPE_APPLICATION_OVERLAY，Canvas 自绘三行歌词、
+ * SYSTEM_ALERT_WINDOW + TYPE_APPLICATION_OVERLAY，Canvas 自绘最多两排歌词
+ * （当前句 + 一行副行：译文优先，其次下一句，对齐参考项目 myMusic 的悬浮歌词布局）、
  * 换行缓出动画、当前句进度扫色、拖动定位、点击回主界面、锁定穿透。
  *
  * 数据源是 [OverlayLyricFrame]（由 [OverlayLyricManager] 每 100ms 推入），
@@ -84,8 +85,8 @@ object OverlayLyricWindow {
         val lineSpacingPct: Int = 210,
         /** 译文与主行的间距（dp，可为负 = 紧贴主行）。 */
         val transGapDp: Int = -3,
-        /** 1 = 只看当前句（沉浸、不挡内容），3 = 上/当前/下。 */
-        val lineCount: Int = 3,
+        /** 1 = 只看当前句（沉浸、不挡内容），2 = 当前句 + 一行副行（译文 / 下一句）。 */
+        val lineCount: Int = 2,
         /** 0 = 双语，1 = 只看原文，2 = 只看译文。 */
         val transMode: Int = 0
     )
@@ -230,6 +231,14 @@ object OverlayLyricWindow {
                 WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
             if (s.locked) flags = flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
             p.flags = flags
+            // 参考 myMusic：Android 12 起，锁定穿透时窗口透明度不能高于系统的可穿透上限，
+            // 否则系统会拦截穿透到下层应用的触摸
+            p.alpha = if (s.locked && Build.VERSION.SDK_INT >= 31) {
+                runCatching {
+                    app.getSystemService(android.hardware.input.InputManager::class.java)
+                        ?.maximumObscuringOpacityForTouch
+                }.getOrNull()?.coerceIn(0f, 1f) ?: 1f
+            } else 1f
             if (attached) {
                 try {
                     wm.updateViewLayout(root ?: v, p)
@@ -421,7 +430,7 @@ object OverlayLyricWindow {
 
     // ---------------------------------------------------------------- 自绘 View
 
-    /** 三行歌词 Canvas 绘制：播放中自驱动到 vsync，暂停且无动画时停。 */
+    /** 最多两排歌词 Canvas 绘制：当前句（进度扫色）+ 一行副行；播放中自驱动到 vsync，暂停且无动画时停。 */
     private class LyricView(context: Context) : View(context) {
 
         private companion object {
@@ -459,7 +468,7 @@ object OverlayLyricWindow {
         private var textOutline = true
         private var lineSpacingPct = 210
         private var transGapDp = -3
-        private var lineCount = 3
+        private var lineCount = 2
         private var transMode = TRANS_BOTH
         private var surface = 0xFF28282B.toInt()
         private var outlineColor = 0xFF49454F.toInt()
@@ -482,7 +491,7 @@ object OverlayLyricWindow {
             textOutline = s.outline
             lineSpacingPct = s.lineSpacingPct.coerceIn(160, 320)
             transGapDp = s.transGapDp.coerceIn(-8, 24)
-            lineCount = if (s.lineCount <= 1) 1 else 3
+            lineCount = if (s.lineCount <= 1) 1 else 2
             transMode = when (s.transMode) {
                 TRANS_SOURCE_ONLY -> TRANS_SOURCE_ONLY
                 TRANS_TRANSLATION_ONLY -> TRANS_TRANSLATION_ONLY
@@ -504,8 +513,8 @@ object OverlayLyricWindow {
         }
 
         /**
-         * 点击命中检测：点在**上一句/下一句**上返回那一句的索引，
-         * 点在当前行或空白处返回 -1（沿用「单击切换操作栏」的老行为）。
+         * 点击命中检测：点在副行上，且副行显示的是下一句时，返回下一句索引；
+         * 点在当前行或空白处返回 -1（单击切换操作栏）。
          *
          * 单行模式只有当前句可见，永远返回 -1——否则用户点哪儿都跳走，没法唤出操作栏。
          */
@@ -514,14 +523,17 @@ object OverlayLyricWindow {
             val f = frame
             if (f.lines.isEmpty() || !f.playing) return -1
             val idx = LrcParser.currentIndex(f.lines, livePosMs(f, System.nanoTime()))
-            if (idx < 0) return -1
-            val slot = slotSize()
-            val delta = y - height / 2f
-            return when {
-                delta < -slot * 0.5f && idx > 0 -> idx - 1
-                delta > slot * 0.5f && idx < f.lines.size - 1 -> idx + 1
-                else -> -1
-            }
+            if (idx < 0 || idx >= f.lines.size - 1) return -1
+            val translation = f.lines[idx].translation.orEmpty()
+            val next = f.lines.getOrNull(idx + 1)?.text.orEmpty()
+            // 副行优先译文，其次下一句（译文显示时点副行不跳句）
+            val subIsNext = next.isNotEmpty() &&
+                (transMode == TRANS_SOURCE_ONLY || transMode == TRANS_TRANSLATION_ONLY ||
+                    translation.isEmpty())
+            if (!subIsNext) return -1
+            val total = spacing(mainSize()) + transGapDp * density + spacing(transSize()) + 12f * density
+            val primaryBottom = height / 2f - total / 2f + spacing(mainSize()) + transGapDp * density
+            return if (y > primaryBottom) idx + 1 else -1
         }
 
         /** 播放中按帧龄外推到当前绘制时刻的位置（≤500ms 兜底，防 tick 断流时漂移）。 */
@@ -562,16 +574,22 @@ object OverlayLyricWindow {
         private fun slotSize(): Float = mainSize() * lineSpacingPct / 100f
 
         /**
-         * 主行 + 译文实际需要的最小高度。
-         * 单行模式按「译文可能存在」算：否则换到带译文的句时高度会跳，看着很晃。
+         * 主行 + 副行实际需要的最小高度。
+         * 两排模式也按「副行可能存在」算：否则换到没有译文/下一句的句子时高度会跳，看着很晃。
          */
-        private fun minContentHeight(): Float =
-            spacing(mainSize()) + spacing(transSize()) + transGapDp * density + 12f * density
+        private fun minContentHeight(): Float {
+            val prim = spacing(mainSize()) + 12f * density
+            return if (lineCount <= 1) prim
+            else prim + spacing(transSize()) + transGapDp * density
+        }
 
         override fun onMeasure(widthSpec: Int, heightSpec: Int) {
-            val slots = if (lineCount <= 1) 1 else 3
-            var h = slotSize() * slots
-            if (slots == 1) h = maxOf(h, minContentHeight())
+            // 最多两排：主行高度（受行距设置影响）+ 副行高度（存在时），窗口不再按三行算
+            val h = if (lineCount <= 1) {
+                maxOf(slotSize(), minContentHeight())
+            } else {
+                maxOf(slotSize() + spacing(transSize()) + transGapDp * density, minContentHeight())
+            }
             setMeasuredDimension(MeasureSpec.getSize(widthSpec), Math.round(h))
         }
 
@@ -694,29 +712,42 @@ object OverlayLyricWindow {
             complete: Boolean
         ) {
             if (alpha <= 0.001f) return
-            // 行高与可见行数解耦：单行模式高度只够放下主行，但上下句仍按 slot 排在两侧（被裁掉）
-            val slot = slotSize()
-            val side = v.mainSize * SIDE_RATIO
             val trans = transSizeOf(v.mainSize)
-            // 当前行永远居中：三行模式 = 高度/2 = 1.5×slot；单行模式 = 高度/2
-            val base = height / 2f + dy
-
-            drawStatic(canvas, v.previous, side, left, base - slot, width, 1f, cPrev, alpha)
-
-            // 「只看译文」但这一句没有译文时，退回显示原文，避免中间空一格
-            val hasTranslation = v.translation.isNotEmpty() && transMode != TRANS_SOURCE_ONLY
-            val showMain = transMode != TRANS_TRANSLATION_ONLY || !hasTranslation
-            var mainCenter = base
-            var transCenter = base
-            if (hasTranslation && showMain) {
-                mainCenter -= (spacing(trans) + transGapDp * density) * 0.5f
-                transCenter += (spacing(v.mainSize) + transGapDp * density) * 0.5f
+            val gap = transGapDp * density
+            // 主行：「只看译文」且有译文时主行显示译文，否则显示原文
+            val primary = if (transMode == TRANS_TRANSLATION_ONLY && v.translation.isNotEmpty()) {
+                v.translation
+            } else v.current
+            // 副行（最多一行）：对齐 myMusic —— 译文优先，没有译文时显示下一句；只看原文/只看译文时直接显示下一句
+            val subline = if (lineCount <= 1) "" else when (transMode) {
+                TRANS_SOURCE_ONLY, TRANS_TRANSLATION_ONLY -> v.next
+                else -> v.translation.ifEmpty { v.next }
             }
-            if (showMain) drawCurrent(canvas, v, left, mainCenter, width, alpha, complete)
-            if (hasTranslation) {
-                drawStatic(canvas, v.translation, trans, left, transCenter, width, v.progress, cNext, alpha * 0.88f)
+            if (primary.isEmpty() && subline.isEmpty()) return
+            val mainH = spacing(v.mainSize)
+            val subH = if (subline.isNotEmpty()) spacing(trans) else 0f
+            val blockH = mainH + if (subline.isNotEmpty()) gap + subH else 0f
+            val blockTop = height / 2f - blockH / 2f + dy
+            val mainCenter = blockTop + mainH / 2f
+            if (primary.isNotEmpty()) {
+                drawCurrent(canvas, v, primary, left, mainCenter, width, alpha, complete)
             }
-            drawStatic(canvas, v.next, side, left, base + slot, width, 0f, cNext, alpha)
+            if (subline.isNotEmpty()) {
+                val subCenter = blockTop + mainH + gap + subH / 2f
+                textPaint.textSize = trans
+                drawStatic(
+                    canvas, ellipsize(subline, width), trans, left, subCenter,
+                    width, 0f, cNext, alpha * 0.88f
+                )
+            }
+        }
+
+        /** 副行超宽时末尾省略（参考 myMusic 的单行 ellipsize，不再横向滚动）。 */
+        private fun ellipsize(text: String, maxWidth: Float): String {
+            if (textPaint.measureText(text) <= maxWidth) return text
+            var end = text.length
+            while (end > 1 && textPaint.measureText(text.substring(0, end) + "…") > maxWidth) end--
+            return text.substring(0, end) + "…"
         }
 
         private fun transSizeOf(mainSize: Float): Float =
@@ -731,29 +762,30 @@ object OverlayLyricWindow {
         private fun drawCurrent(
             canvas: Canvas,
             v: Visual,
+            text: String,
             left: Float,
             centerY: Float,
             viewport: Float,
             alpha: Float,
             complete: Boolean
         ) {
-            if (v.current.isEmpty()) return
+            if (text.isEmpty()) return
             textPaint.textSize = v.mainSize
-            val rowWidth = textPaint.measureText(v.current)
+            val rowWidth = textPaint.measureText(text)
             val baseline = baseline(centerY)
             val x = textX(left, viewport, rowWidth, v.progress)
 
-            drawShadowAndHalo(canvas, v.current, x, baseline, v.mainSize, cSung, alpha)
+            drawShadowAndHalo(canvas, text, x, baseline, v.mainSize, cSung, alpha)
             val sweep = if (complete) rowWidth else rowWidth * v.progress
             if (sweep >= rowWidth - 0.01f) {
-                drawText(canvas, v.current, x, baseline, cSung, alpha)
+                drawText(canvas, text, x, baseline, cSung, alpha)
                 return
             }
-            drawText(canvas, v.current, x, baseline, cPrev, alpha)
+            drawText(canvas, text, x, baseline, cPrev, alpha)
             if (sweep <= 0.01f) return
             val save = canvas.save()
             canvas.clipRect(x, centerY - spacing(v.mainSize), x + sweep, centerY + spacing(v.mainSize))
-            drawText(canvas, v.current, x, baseline, cSung, alpha)
+            drawText(canvas, text, x, baseline, cSung, alpha)
             canvas.restoreToCount(save)
         }
 

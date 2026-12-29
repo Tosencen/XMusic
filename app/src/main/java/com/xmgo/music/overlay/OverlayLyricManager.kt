@@ -194,7 +194,7 @@ class OverlayLyricManager(
             outline = prefs[KEY_OUTLINE] ?: true,
             lineSpacingPct = prefs[KEY_LINE_SPACING] ?: 210,
             transGapDp = prefs[KEY_TRANS_GAP] ?: -3,
-            lineCount = prefs[KEY_LINE_COUNT] ?: 3,
+            lineCount = if ((prefs[KEY_LINE_COUNT] ?: 2) <= 1) 1 else 2,
             transMode = prefs[KEY_TRANS_MODE] ?: 0
         )
     }

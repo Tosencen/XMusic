@@ -151,10 +151,10 @@ private fun OverlayLyricSettingsContent() {
                     description = stringResource(R.string.overlay_lyric_line_count_desc),
                     options = listOf(
                         stringResource(R.string.overlay_lyric_line_count_1),
-                        stringResource(R.string.overlay_lyric_line_count_3)
+                        stringResource(R.string.overlay_lyric_line_count_2)
                     ),
                     selectedIndex = if (lineCount <= 1) 0 else 1,
-                    onSelect = { lineCount = if (it == 0) 1 else 3 }
+                    onSelect = { lineCount = if (it == 0) 1 else 2 }
                 )
             }
             LyricItemCard(topDp = 6.dp, bottomDp = 6.dp) {
