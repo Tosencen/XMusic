@@ -97,7 +97,16 @@ class PluginRuntime(
     private val manifest: PluginManifest = plugin.manifest
     // 承载阻塞的 HTTP/crypto 桥调用与微任务续接，必须用 IO（Default 池会被阻塞任务占死）
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val contexts = org.mozilla.javascript.ContextFactory()
+    /**
+     * 所有子上下文统一走解释模式（-1）：Rhino 的字节码优化在 Android 上会引用
+     * `jdk.dynalink.DynamicLinkerFactory`（strict mode 的 invokedynamic），缺失会导致进程崩溃。
+     */
+    private val contexts = object : org.mozilla.javascript.ContextFactory() {
+        override fun onContextCreated(cx: org.mozilla.javascript.Context) {
+            cx.optimizationLevel = -1
+            cx.languageVersion = org.mozilla.javascript.Context.VERSION_ES6
+        }
+    }
     private var scopeObject: Scriptable? = null
     private var exportsObject: Scriptable? = null
 

@@ -18,14 +18,13 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.hazeChild
 
 /** 底部四 tab。 */
 val TabRootScreens: List<Screen> = listOf(
@@ -66,10 +65,10 @@ val BottomTabBarHeight = 112.dp
  * 对齐 XMSLEEP 的 `AnimatedBottomNav`：
  * - **滑入式胶囊**：选中项展开为「图标 + 文字」，胶囊底（primaryContainer）
  *   跟随选中项平滑滑动；未选中项只留图标（文字透明度 0）。
- * - **悬浮毛玻璃容器**：Android 12+ 且非风险机型时用 Haze 毛玻璃
- *   （blurRadius 10dp + noise 0.16 + 0.5dp 渐变描边）；
- *   能力不足时降级为贴底实心 `surfaceContainerHigh`（顶部 28dp 圆角 + 10dp 阴影），
- *   两种形态各自成立，不会出现「一块实心色像坏掉」的效果。
+ * - **悬浮毛玻璃容器**：对齐 myMusic 的 `FloatingNavBar` 背景——
+ *   `surfaceContainer` 88% + Haze Regular 材质（24dp 模糊、明度自适应 tint）、
+ *   3dp 阴影，浅色主题加 1dp `outlineVariant` 40% 描边；
+ *   能力不足时降级为同色实底，形态保持一致。
  *
  * 关键修复：**不再区分「有歌在播 / 无歌在播」两种形态**。
  * 旧实现播放时切到 `ShortNavigationBar(containerColor = Color.Transparent)`，
@@ -84,7 +83,6 @@ fun BottomTabBar(
     onSelect: (Screen) -> Unit,
     hazeState: HazeState? = null
 ) {
-    val blurEnabled = BlurCapability.isSupported && hazeState != null
     // 形状：上角 12dp（贴近上方 MiniPlayer 的下角，形成"对接"的一体感）、
     // 下角 28dp（悬浮离底，两端收口）。毛玻璃态与降级态共用同一形状。
     val navBarShape = RoundedCornerShape(
@@ -93,7 +91,11 @@ fun BottomTabBar(
         bottomStart = 28.dp,
         bottomEnd = 28.dp
     )
-    val navBarBackgroundColor = MaterialTheme.colorScheme.surface
+    // 对齐 myMusic 的 FloatingNavBar：surfaceContainer 88% + Regular 磨砂 + Level 2 阴影，
+    // 浅色主题加 1dp outlineVariant@40% 描边（深色只有阴影）。
+    val container = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.88f)
+    val isLight = MaterialTheme.colorScheme.surface.luminance() > 0.5f
+    val outline = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
 
     Surface(
         modifier = Modifier
@@ -101,40 +103,16 @@ fun BottomTabBar(
             .windowInsetsPadding(WindowInsets.navigationBars)
             .padding(horizontal = 22.dp)
             .padding(bottom = 32.dp)
-            .clip(navBarShape)
-            .then(
-                if (blurEnabled) {
-                    Modifier.hazeChild(
-                        state = hazeState!!
-                    ) {
-                        blurRadius = 10.dp
-                        noiseFactor = 0.16f
-                        backgroundColor = navBarBackgroundColor
-                    }
-                } else {
-                    Modifier
-                }
+            .shadow(3.dp, navBarShape)
+            .frostedBackground(
+                color = container,
+                shape = navBarShape,
+                hazeState = hazeState
             ),
-        color = if (blurEnabled) {
-            Color.Transparent
-        } else {
-            MaterialTheme.colorScheme.surfaceContainerHigh
-        },
+        color = Color.Transparent,
         shape = navBarShape,
-        border = if (blurEnabled) {
-            BorderStroke(
-                width = 0.5.dp,
-                brush = Brush.verticalGradient(
-                    colors = listOf(
-                        MaterialTheme.colorScheme.surfaceVariant,
-                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
-                    )
-                )
-            )
-        } else {
-            null
-        },
-        shadowElevation = if (blurEnabled) 0.dp else 10.dp
+        border = if (isLight) BorderStroke(1.dp, outline) else null,
+        shadowElevation = 0.dp
     ) {
         AnimatedBottomNav(
             items = remember {

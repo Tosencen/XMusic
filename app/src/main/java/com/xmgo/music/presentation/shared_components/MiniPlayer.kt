@@ -15,7 +15,6 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -63,7 +62,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -78,9 +78,8 @@ import com.xmgo.music.data.datastore.FavoritesStore
 import com.xmgo.music.data.datastore.toSongOrNull
 import com.xmgo.music.playback.CloudStream
 import com.xmgo.music.playback.PlayerController
-import com.xmgo.music.presentation.navigation.BlurCapability
+import com.xmgo.music.presentation.navigation.frostedBackground
 import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.hazeChild
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -181,49 +180,30 @@ fun MiniPlayer(
             bottomStart = 12.dp,
             bottomEnd = 12.dp
         )
-        val blurEnabled = BlurCapability.isSupported && hazeState != null
-        val tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
-        val lineColor = MaterialTheme.colorScheme.primary
-        // hazeChild 的样式 lambda 不是 @Composable 上下文，颜色必须在这里先取出来
-        val glassBackgroundColor = MaterialTheme.colorScheme.surface
+        // 对齐 myMusic 的 MiniPlayer：secondaryContainer 82% + Haze Regular 磨砂、
+        // 8dp 黑色阴影、底边 2dp 播放进度线。
+        val container = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.82f)
+        val progressColor = MaterialTheme.colorScheme.primary
+        val progressTrackColor = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.12f)
+        val shadowColor = Color.Black.copy(alpha = 0.3f)
         Surface(
             shape = shape,
-            color = if (blurEnabled) {
-                Color.Transparent
-            } else {
-                MaterialTheme.colorScheme.surfaceContainerHigh
-            },
-            tonalElevation = if (blurEnabled) 0.dp else 4.dp,
-            shadowElevation = if (blurEnabled) 0.dp else 12.dp,
-            border = if (blurEnabled) {
-                BorderStroke(
-                    width = 0.5.dp,
-                    brush = Brush.verticalGradient(
-                        colors = listOf(
-                            MaterialTheme.colorScheme.surfaceVariant,
-                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
-                        )
-                    )
-                )
-            } else {
-                null
-            },
+            color = Color.Transparent,
+            tonalElevation = 0.dp,
+            shadowElevation = 0.dp,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 22.dp, vertical = 6.dp)
-                .clip(shape)
-                .then(
-                    if (blurEnabled) {
-                        Modifier.hazeChild(
-                            state = hazeState!!
-                        ) {
-                            blurRadius = 10.dp
-                            noiseFactor = 0.16f
-                            backgroundColor = glassBackgroundColor
-                        }
-                    } else {
-                        Modifier
-                    }
+                .shadow(
+                    elevation = 8.dp,
+                    shape = shape,
+                    ambientColor = shadowColor,
+                    spotColor = shadowColor
+                )
+                .frostedBackground(
+                    color = container,
+                    shape = shape,
+                    hazeState = hazeState
                 )
         ) {
             BoxWithConstraints(
@@ -231,15 +211,23 @@ fun MiniPlayer(
                     .fillMaxWidth()
                     .clip(shape)
                     .drawBehind {
-                        // 进度在绘制阶段读状态：进度变化仅重绘进度 tint，不触发 MiniPlayer 重组
+                        // 进度在绘制阶段读状态：进度变化仅重绘底边进度条，不触发 MiniPlayer 重组
                         val pos = playerController.positionMs.value
                         val fraction = if (state.durationMs > 0) {
                             (pos.toFloat() / state.durationMs).coerceIn(0f, 1f)
                         } else 0f
+                        val lineHeight = 2.dp.toPx()
+                        val topLeft = Offset(0f, size.height - lineHeight)
+                        drawRect(
+                            color = progressTrackColor,
+                            topLeft = topLeft,
+                            size = Size(size.width, lineHeight)
+                        )
                         if (fraction > 0f) {
                             drawRect(
-                                color = tint,
-                                size = size.copy(width = size.width * fraction)
+                                color = progressColor,
+                                topLeft = topLeft,
+                                size = Size(size.width * fraction, lineHeight)
                             )
                         }
                     }
@@ -351,7 +339,7 @@ fun MiniPlayer(
                             Icon(
                                 imageVector = Icons.Rounded.MusicNote,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                tint = MaterialTheme.colorScheme.onSecondaryContainer,
                                 modifier = Modifier.size(24.dp)
                             )
                         }
@@ -363,14 +351,15 @@ fun MiniPlayer(
                         Text(
                             text = state.current?.mediaMetadata?.title?.toString() ?: "未知歌曲",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = state.current?.mediaMetadata?.artist?.toString() ?: "",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.75f),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -386,19 +375,19 @@ fun MiniPlayer(
                             .padding(start = 8.dp)
                             .size(40.dp)
                             .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.secondaryContainer)
+                            .background(MaterialTheme.colorScheme.primary)
                             .clickable(onClick = playerController::togglePlayPause)
                     ) {
                         if (showLoading) {
                             InlineLoadingIndicator(
                                 modifier = Modifier.size(20.dp),
-                                color = MaterialTheme.colorScheme.onSecondaryContainer
+                                color = MaterialTheme.colorScheme.onPrimary
                             )
                         } else {
                             Icon(
                                 imageVector = if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                                 contentDescription = if (state.isPlaying) "暂停" else "播放",
-                                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                tint = MaterialTheme.colorScheme.onPrimary,
                                 modifier = Modifier.size(20.dp)
                             )
                         }
@@ -422,7 +411,7 @@ fun MiniPlayer(
                             tint = if (isFavorite) {
                                 MaterialTheme.colorScheme.error
                             } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                                MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.75f)
                             },
                             modifier = Modifier.size(22.dp)
                         )
