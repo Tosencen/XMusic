@@ -52,6 +52,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
@@ -67,6 +71,7 @@ import com.xmgo.music.plugin.PluginManager
 import com.xmgo.music.plugin.model.OnlineAlbum
 import com.xmgo.music.plugin.model.OnlineCollection
 import com.xmgo.music.plugin.model.Song
+import com.xmgo.music.presentation.screens.home.rememberChartCoverTint
 import com.xmgo.music.presentation.shared_components.MiniPlayerBottomReserve
 import com.xmgo.music.presentation.shared_components.PlayModeToggleIcon
 import com.xmgo.music.presentation.shared_components.ResolvingIndicator
@@ -181,40 +186,62 @@ fun OnlineDetailScreen(
         }
     }
 
+    // 页面背景：从封面自适应取色向下渐变到主题底色（不再是整页纯黑/纯底色）
+    val coverTint = rememberChartCoverTint(detail?.artworkUrl)
     Scaffold(
-        topBar = {
-            TopAppBar(
-                // 折叠标题：大标题在下方 CollectionHeader 展示，滚出视口时顶栏标题原位渐显，
-                // 避免滚动后完全不知道当前在浏览哪个歌单
-                title = {
-                    detail?.let { d ->
-                        Text(
-                            text = d.name,
-                            style = MaterialTheme.typography.titleLarge
-                                .copy(fontWeight = FontWeight.SemiBold),
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.graphicsLayer {
-                                alpha = titleProgress
-                                // 轻微上滑入场，位移在绘制阶段计算，不触发重组
-                                translationY = (1f - titleProgress) * 20.dp.toPx()
-                            }
-                        )
-                    }
-                },
-                navigationIcon = {
-                    IconButton(onClick = onNavigateUp) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "返回"
-                        )
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface
+        modifier = Modifier
+            .fillMaxSize()
+            .background(
+                Brush.verticalGradient(
+                    0f to coverTint.value,
+                    0.45f to MaterialTheme.colorScheme.surface,
+                    1f to MaterialTheme.colorScheme.surface
                 )
-            )
+            ),
+        containerColor = Color.Transparent,
+        topBar = {
+            Box {
+                // 未滚动时顶栏透明、露出封面渐变；滚动后（titleProgress→1）渐显表面色，
+                // 避免列表内容从透明顶栏下穿过。用 graphicsLayer 避免逐帧重组。
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .graphicsLayer { alpha = titleProgress }
+                        .background(MaterialTheme.colorScheme.surface)
+                )
+                TopAppBar(
+                    // 折叠标题：大标题在下方 CollectionHeader 展示，滚出视口时顶栏标题原位渐显，
+                    // 避免滚动后完全不知道当前在浏览哪个歌单
+                    title = {
+                        detail?.let { d ->
+                            Text(
+                                text = d.name,
+                                style = MaterialTheme.typography.titleLarge
+                                    .copy(fontWeight = FontWeight.SemiBold),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.graphicsLayer {
+                                    alpha = titleProgress
+                                    // 轻微上滑入场，位移在绘制阶段计算，不触发重组
+                                    translationY = (1f - titleProgress) * 20.dp.toPx()
+                                }
+                            )
+                        }
+                    },
+                    navigationIcon = {
+                        IconButton(onClick = onNavigateUp) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = "返回"
+                            )
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = Color.Transparent
+                    )
+                )
+            }
         },
         floatingActionButton = {
             androidx.compose.foundation.layout.Column(
@@ -409,6 +436,8 @@ private fun CollectionHeader(
     onDownloadClick: () -> Unit = {},
     onHeightMeasured: (Int) -> Unit = {}
 ) {
+    // 封面底色按封面取色自适应（与「更多榜单」卡片同源），黑底封面用 Screen 混合融进底色
+    val coverTint = rememberChartCoverTint(detail.artworkUrl)
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -420,7 +449,10 @@ private fun CollectionHeader(
                 modifier = Modifier
                     .size(110.dp)
                     .clip(RoundedCornerShape(12.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                    .drawWithCache {
+                        val color = coverTint.value
+                        onDrawBehind { drawRect(color) }
+                    }
             ) {
                 if (detail.artworkUrl != null) {
                     AsyncImage(
@@ -428,6 +460,14 @@ private fun CollectionHeader(
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize()
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .drawWithCache {
+                                val color = coverTint.value
+                                onDrawBehind { drawRect(color, blendMode = BlendMode.Screen) }
+                            }
                     )
                 } else {
                     Icon(

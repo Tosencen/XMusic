@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -40,6 +41,7 @@ import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Lyrics
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -85,6 +87,8 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowInsetsControllerCompat
@@ -130,6 +134,26 @@ private fun PlayerScreenContent(onNavigateUp: () -> Unit) {
     val playerController: PlayerController = getKoin().get()
     val lyricsRepository: LyricsRepository = getKoin().get()
     val state by playerController.ui.collectAsState()
+    val adaptive = com.xmgo.music.presentation.adaptive.rememberAdaptiveLayout()
+
+    // 电视环境模式：播放中 30 秒无操作进入（只显示封面、歌名、时钟）
+    var ambient by remember { mutableStateOf(false) }
+    var wakeTick by remember { mutableIntStateOf(0) }
+    LaunchedEffect(adaptive.isTv, state.isPlaying, wakeTick) {
+        ambient = false
+        if (adaptive.isTv && state.isPlaying) {
+            delay(30_000)
+            ambient = true
+        }
+    }
+    // 电视首焦点落到播放/暂停按钮，遥控器方向键可移动焦点
+    val playFocus = remember { FocusRequester() }
+    LaunchedEffect(adaptive.isTv) {
+        if (adaptive.isTv) {
+            delay(500)
+            runCatching { playFocus.requestFocus() }
+        }
+    }
 
     val favoritesStore: FavoritesStore = getKoin().get()
     val cachedMusicStore: CachedMusicStore = getKoin().get()
@@ -188,10 +212,12 @@ private fun PlayerScreenContent(onNavigateUp: () -> Unit) {
 
     var showLyrics by remember { mutableStateOf(false) }
     var showQueue by remember { mutableStateOf(false) }
+    var showKaraoke by remember { mutableStateOf(false) }
     // var showPlaybackSettings by remember { mutableStateOf(false) } // 倍速/睡眠定时暂时下线
 
     BackHandler(onBack = {
         when {
+            showKaraoke -> showKaraoke = false
             showQueue -> showQueue = false
             showLyrics -> showLyrics = false
             else -> onNavigateUp()
@@ -256,66 +282,44 @@ private fun PlayerScreenContent(onNavigateUp: () -> Unit) {
                 .weight(1f)
         ) {
             val boxMaxHeight = maxHeight
+            if (adaptive.isBookPosture) {
+                // 折叠屏书本姿态：左页封面与控制，右页整页歌词
+                Row(modifier = Modifier.fillMaxSize()) {
+                    PlayerCoverPane(
+                        artwork = state.current?.mediaMetadata?.artworkUri,
+                        title = state.current?.mediaMetadata?.title?.toString() ?: "未在播放",
+                        artist = state.current?.mediaMetadata?.artist?.toString() ?: "",
+                        onOpenLyrics = {},
+                        modifier = Modifier.weight(1f)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                    ) {
+                        LyricsPane(
+                            lyrics = lyrics,
+                            loading = lyricsLoading,
+                            halfViewport = boxMaxHeight / 2,
+                            onSeek = { position -> playerController.seekTo(position) },
+                            playerController = playerController,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+                }
+            } else
             AnimatedContent(
                 targetState = showLyrics,
                 transitionSpec = { fadeIn() togetherWith fadeOut() },
                 label = "playerCenter"
             ) { asLyrics ->
                 if (!asLyrics) {
-                    // 封面+歌名整组在中部居中，歌名紧跟封面，底部留出按钮行的高度
-                    Column(modifier = Modifier.fillMaxSize()) {
-                        Spacer(modifier = Modifier.weight(1f))
-                        // 封面：正方形卡片。原整幅铺满会把低分辨率封面放大到发糊，
-                        // 缩成正方形后展示面积更小、观感更锐利；点击区域仍是整块进入歌词
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.CenterHorizontally)
-                                .fillMaxWidth(0.78f)
-                                .aspectRatio(1f)
-                                .shadow(24.dp, RoundedCornerShape(20.dp))
-                                .clip(RoundedCornerShape(20.dp))
-                                .background(Color.White.copy(alpha = 0.10f))
-                                .clickable { showLyrics = true },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            val artwork = state.current?.mediaMetadata?.artworkUri
-                            if (artwork != null) {
-                                AsyncImage(
-                                    model = artwork,
-                                    contentDescription = "封面",
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize()
-                                )
-                            } else {
-                                Icon(
-                                    imageVector = Icons.Rounded.MusicNote,
-                                    contentDescription = null,
-                                    tint = Color.White.copy(alpha = 0.5f),
-                                    modifier = Modifier.size(72.dp)
-                                )
-                            }
-                        }
-                        Spacer(modifier = Modifier.height(16.dp))
-                        Text(
-                            text = state.current?.mediaMetadata?.title?.toString() ?: "未在播放",
-                            style = MaterialTheme.typography.headlineSmall,
-                            color = Color.White,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 32.dp)
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            text = state.current?.mediaMetadata?.artist?.toString() ?: "",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = Color.White.copy(alpha = 0.65f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 32.dp)
-                        )
-                        // 底部弹性空间稍大，保证歌名/歌手不压到左下歌词、右下收起按钮
-                        Spacer(modifier = Modifier.weight(1.15f))
-                    }
+                    PlayerCoverPane(
+                        artwork = state.current?.mediaMetadata?.artworkUri,
+                        title = state.current?.mediaMetadata?.title?.toString() ?: "未在播放",
+                        artist = state.current?.mediaMetadata?.artist?.toString() ?: "",
+                        onOpenLyrics = { showLyrics = true }
+                    )
                 } else {
                     Box(modifier = Modifier.fillMaxSize()) {
                         // 歌词模式：整屏歌词（顶部不显示歌名）。
@@ -456,7 +460,9 @@ private fun PlayerScreenContent(onNavigateUp: () -> Unit) {
             val showLoading = com.xmgo.music.presentation.shared_components.rememberDelayedLoading(state.buffering)
             FilledIconButton(
                 onClick = playerController::togglePlayPause,
-                modifier = Modifier.size(72.dp),
+                modifier = Modifier
+                    .size(72.dp)
+                    .focusRequester(playFocus),
                 colors = IconButtonDefaults.filledIconButtonColors(
                     containerColor = Color.White,
                     contentColor = Color.Black
@@ -580,6 +586,13 @@ private fun PlayerScreenContent(onNavigateUp: () -> Unit) {
             //         }
             //     )
             // }
+            IconButton(onClick = { showKaraoke = true }) {
+                Icon(
+                    imageVector = Icons.Rounded.Mic,
+                    contentDescription = "K 歌伴唱",
+                    tint = Color.White.copy(alpha = 0.75f)
+                )
+            }
             IconButton(onClick = { showQueue = true }) {
                 Icon(
                     imageVector = Icons.Rounded.QueueMusic,
@@ -588,6 +601,29 @@ private fun PlayerScreenContent(onNavigateUp: () -> Unit) {
                 )
             }
         }
+    }
+
+    if (showKaraoke) {
+        KaraokeStage(
+            title = mediaTitle,
+            artist = mediaArtist,
+            lyrics = lyrics,
+            loading = lyricsLoading,
+            playerController = playerController,
+            onClose = { showKaraoke = false }
+        )
+    }
+
+    if (ambient) {
+        AmbientOverlay(
+            artwork = state.current?.mediaMetadata?.artworkUri,
+            title = state.current?.mediaMetadata?.title?.toString() ?: "正在播放",
+            artist = state.current?.mediaMetadata?.artist?.toString() ?: "",
+            onWake = {
+                ambient = false
+                wakeTick++
+            }
+        )
     }
 
     if (showQueue) {
@@ -780,6 +816,69 @@ private fun QueueSheet(
                 .padding(end = 16.dp, bottom = 24.dp)
         )
         }
+    }
+}
+
+/**
+ * 播放页中部封面 + 歌名 + 歌手。
+ * 普通模式用于封面/歌词切换的封面态，折叠屏书本姿态用于左页。
+ */
+@Composable
+private fun PlayerCoverPane(
+    artwork: Any?,
+    title: String,
+    artist: String,
+    onOpenLyrics: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(modifier = modifier.fillMaxSize()) {
+        Spacer(modifier = Modifier.weight(1f))
+        Box(
+            modifier = Modifier
+                .align(Alignment.CenterHorizontally)
+                .fillMaxWidth(0.78f)
+                .aspectRatio(1f)
+                .shadow(24.dp, RoundedCornerShape(20.dp))
+                .clip(RoundedCornerShape(20.dp))
+                .background(Color.White.copy(alpha = 0.10f))
+                .clickable(onClick = onOpenLyrics),
+            contentAlignment = Alignment.Center
+        ) {
+            if (artwork != null) {
+                AsyncImage(
+                    model = artwork,
+                    contentDescription = "封面",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                Icon(
+                    imageVector = Icons.Rounded.MusicNote,
+                    contentDescription = null,
+                    tint = Color.White.copy(alpha = 0.5f),
+                    modifier = Modifier.size(72.dp)
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(16.dp))
+        Text(
+            text = title,
+            style = MaterialTheme.typography.headlineSmall,
+            color = Color.White,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 32.dp)
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = artist,
+            style = MaterialTheme.typography.bodyMedium,
+            color = Color.White.copy(alpha = 0.65f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 32.dp)
+        )
+        Spacer(modifier = Modifier.weight(1.15f))
     }
 }
 

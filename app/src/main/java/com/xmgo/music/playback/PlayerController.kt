@@ -82,6 +82,10 @@ class PlayerController(
     private val _speed = MutableStateFlow(1.0f)
     val speed: StateFlow<Float> = _speed.asStateFlow()
 
+    /** 伴唱状态：人声比例（100 原唱 / 30 导唱 / 0 伴奏）与升降调（半音）。 */
+    private val _karaoke = MutableStateFlow(KaraokeUiState())
+    val karaoke: StateFlow<KaraokeUiState> = _karaoke.asStateFlow()
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var future: ListenableFuture<MediaController>? = null
     private var controller: MediaController? = null
@@ -117,6 +121,11 @@ class PlayerController(
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 mediaItem?.let { item ->
                     SourceResolver.clearFailed(item.mediaId)
+                    // 升降调只管当前这首：换歌归零
+                    if (_karaoke.value.keyShift != 0) {
+                        _karaoke.value = _karaoke.value.copy(keyShift = 0)
+                        applyPlaybackParams()
+                    }
                     ArtworkSeed.extract(context, item.mediaMetadata.artworkUri)
                     scope.launch { recordRecent(item) }
                     // 歌词预取防抖：每次 transition 都预取会让连按下一首时
@@ -195,6 +204,7 @@ class PlayerController(
                     controller = c
                     c.addListener(playerListener)
                     equalizerController.attach(c.audioSessionId)
+                    applyPlaybackParams()
                     c.currentMediaItem?.let { ArtworkSeed.extract(context, it.mediaMetadata.artworkUri) }
                     restored = false
                     scope.launch { restoreIfNeeded() }
@@ -529,9 +539,34 @@ class PlayerController(
     /** 设置播放倍速（立即生效并持久化）。 */
     fun setSpeed(speed: Float) {
         _speed.value = speed
-        controller?.setPlaybackSpeed(speed)
+        applyPlaybackParams()
         scope.launch {
             context.dataStore.edit { it[floatPreferencesKey(KEY_SPEED)] = speed }
+        }
+    }
+
+    /** 伴唱：设置人声比例（100 原唱 / 30 导唱 / 0 伴奏）。 */
+    fun setKaraokeVocalPercent(percent: Int) {
+        val value = percent.coerceIn(0, 100)
+        _karaoke.value = _karaoke.value.copy(vocalPercent = value)
+        KaraokeRuntime.vocalPercent = value
+    }
+
+    /** 伴唱：升降调（半音，-6..+6），不改播放速度。 */
+    fun setKaraokeKey(semitones: Int) {
+        val value = semitones.coerceIn(-KaraokeRuntime.KEY_RANGE, KaraokeRuntime.KEY_RANGE)
+        _karaoke.value = _karaoke.value.copy(keyShift = value)
+        applyPlaybackParams()
+    }
+
+    /** 把倍速与升降调一起下发给播放器（pitch 倍率 = 2^(半音/12)）。 */
+    private fun applyPlaybackParams() {
+        val c = controller ?: return
+        val pitch = KaraokeRuntime.pitchForSemitones(_karaoke.value.keyShift)
+        runCatching {
+            c.setPlaybackParameters(
+                androidx.media3.common.PlaybackParameters(_speed.value, pitch)
+            )
         }
     }
 
@@ -805,6 +840,11 @@ class PlayerController(
 }
 
 /** media3 1.11 起不再提供 mediaItems 列表属性，用 count+at 逐个取。 */
+data class KaraokeUiState(
+    val vocalPercent: Int = 100,
+    val keyShift: Int = 0
+)
+
 private fun MediaController.queueSnapshot(): List<MediaItem> =
     (0 until mediaItemCount).map { getMediaItemAt(it) }
 

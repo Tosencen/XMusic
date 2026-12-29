@@ -92,12 +92,26 @@ class PlayerService : MediaSessionService() {
 
         val player = ExoPlayer.Builder(this)
             .setMediaSourceFactory(DefaultMediaSourceFactory(cacheFactory, extractorsFactory))
-            // 解码扩展只作兜底（MODE_ON）：已支持的格式继续走 MediaCodec，行为不变
+            // 解码扩展只作兜底（MODE_ON）：已支持的格式继续走 MediaCodec，行为不变。
+            // 自定义 AudioSink 挂上伴唱处理器（实时消人声），并开启 AudioTrack 播放参数支持升降调。
             .setRenderersFactory(
-                androidx.media3.exoplayer.DefaultRenderersFactory(this)
-                    .setExtensionRendererMode(
-                        androidx.media3.exoplayer.DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON
-                    )
+                object : androidx.media3.exoplayer.DefaultRenderersFactory(this) {
+                    init {
+                        setExtensionRendererMode(EXTENSION_RENDERER_MODE_ON)
+                        setEnableAudioTrackPlaybackParams(true)
+                    }
+
+                    override fun buildAudioSink(
+                        context: android.content.Context,
+                        enableFloatOutput: Boolean,
+                        enableAudioTrackPlaybackParams: Boolean
+                    ): androidx.media3.exoplayer.audio.AudioSink =
+                        androidx.media3.exoplayer.audio.DefaultAudioSink.Builder(context)
+                            .setAudioProcessors(arrayOf(KaraokeRuntime.processor))
+                            .setEnableFloatOutput(false)
+                            .setEnableAudioTrackPlaybackParams(true)
+                            .build()
+                }
             )
             .setLoadControl(loadControl)
             .setAudioAttributes(audioAttributes, true)

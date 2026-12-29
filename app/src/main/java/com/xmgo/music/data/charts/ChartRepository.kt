@@ -153,7 +153,7 @@ class ChartRepository(
             name = info?.get("ListName")?.jsonPrimitive?.contentOrNull ?: fallbackName,
             sourceId = "qq",
             coverUrl = info?.get("pic_h5")?.jsonPrimitive?.contentOrNull,
-            description = info?.get("info")?.jsonPrimitive?.contentOrNull.orEmpty(),
+            description = cleanDescription(info?.get("info")?.jsonPrimitive?.contentOrNull.orEmpty()),
             hotCount = info?.get("listennum")?.jsonPrimitive?.doubleOrNull?.toLong() ?: 0,
             songs = songs
         )
@@ -193,12 +193,25 @@ class ChartRepository(
             name = result["name"]?.jsonPrimitive?.contentOrNull ?: fallbackName,
             sourceId = "netease",
             coverUrl = result["coverImgUrl"]?.jsonPrimitive?.contentOrNull,
-            description = result["description"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+            description = cleanDescription(result["description"]?.jsonPrimitive?.contentOrNull.orEmpty()),
             songs = songs
         )
     }.onSuccess { c -> Log.i("ChartRepository", "netease $playlistId -> ${c?.name} songs=${c?.songs?.size}") }
         .onFailure { Log.w("ChartRepository", "fetchNetease id=$playlistId failed: ${it.message}") }
         .getOrNull()
+
+    /** 平台榜单简介带 HTML 标签（如 QQ 的 `<br>`），转成纯文本，避免详情页直接显示标签。 */
+    private fun cleanDescription(raw: String): String =
+        raw.replace(Regex("(?i)<br\\s*/?>"), "\n")
+            .replace(Regex("<[^>]+>"), "")
+            .replace("&nbsp;", " ")
+            .replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .replace("&quot;", "\"")
+            .replace("&#39;", "'")
+            .replace("&amp;", "&")
+            .replace(Regex("\n{3,}"), "\n\n")
+            .trim()
 
     private fun get(url: String, referer: String): String {
         val request = Request.Builder()

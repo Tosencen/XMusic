@@ -112,7 +112,10 @@ object CloudSourceManager {
         _sources.value = _sources.value.map {
             if (it.type == type) it.copy(loggedIn = true, nickname = nickname) else it
         }
-        if (_primary.value == null) setPrimary(type)
+        // 未设主音源，或原主音源已不在登录态时，自动把新登录的源设为主音源
+        val currentPrimary = _primary.value
+        val primaryUsable = _sources.value.any { it.type == currentPrimary && it.loggedIn }
+        if (currentPrimary == null || !primaryUsable) setPrimary(type)
         Log.i(TAG, "onLoggedIn: $type nick=$nickname")
     }
 

@@ -43,6 +43,17 @@ import com.xmgo.music.presentation.screens.settings.components.SettingsScaffold
 import com.xmgo.music.presentation.screens.settings.components.SettingsWithTitle
 import com.xmgo.music.presentation.screens.settings.components.XmsSettingsItem
 import com.xmgo.music.utils.appVersion
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Row
+import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.sp
+import com.xmgo.music.data.cache.CachedMusicStore
+import java.util.Locale
 
 @Composable
 fun SettingsScreen(
@@ -55,6 +66,11 @@ fun SettingsScreen(
     val primary by CloudSourceManager.primary
     val flowMode by CloudSourceManager.flowMode.collectAsState()
     val anyCloudLoggedIn = cloudSources.any { it.loggedIn }
+    val cachedMusicStore: CachedMusicStore = org.koin.compose.getKoin().get()
+    val cacheLimitMb by cachedMusicStore.limitMb.collectAsState()
+    val cachedEntries by cachedMusicStore.cached.collectAsState()
+    var showCacheLimit by remember { mutableStateOf(false) }
+    val cacheUsedMb = cachedEntries.sumOf { it.sizeBytes.coerceAtLeast(0) } / 1024.0 / 1024.0
     // 主音源的登录态直接写在「网盘音乐」副标题上，不点进去就知道有没有登
     val primaryState = cloudSources.firstOrNull { it.type == primary }
     val cloudMusicDesc = if (primaryState != null) {
@@ -226,6 +242,24 @@ fun SettingsScreen(
             }
         }
 
+        SettingsWithTitle(title = R.string.storage) {
+            XmsSettingsItem(
+                icon = Icons.Rounded.Storage,
+                title = "下载缓存上限",
+                description = "当前占用 ${String.format(Locale.US, "%.1f", cacheUsedMb)} MB，超出后自动清理最旧的缓存",
+                topDp = 24.dp,
+                bottomDp = 24.dp,
+                trailing = {
+                    Text(
+                        text = "$cacheLimitMb MB",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                },
+                onClick = { showCacheLimit = true }
+            )
+        }
+
         SettingsWithTitle(title = R.string.about) {
             XmsSettingsItem(
                 icon = Icons.Rounded.Info,
@@ -241,6 +275,49 @@ fun SettingsScreen(
     // 网盘音源管理弹窗
     if (showCloudSheet) {
         CloudSourceSheet(onDismiss = { showCloudSheet = false })
+    }
+
+    // 下载缓存上限选择
+    if (showCacheLimit) {
+        val options = listOf(128, 256, 512, 1024)
+        AlertDialog(
+            onDismissRequest = { showCacheLimit = false },
+            title = { Text("下载缓存上限") },
+            text = {
+                Column {
+                    options.forEach { mb ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    cachedMusicStore.setLimitMb(mb)
+                                    showCacheLimit = false
+                                }
+                                .padding(vertical = 4.dp)
+                        ) {
+                            RadioButton(
+                                selected = cacheLimitMb == mb,
+                                onClick = {
+                                    cachedMusicStore.setLimitMb(mb)
+                                    showCacheLimit = false
+                                }
+                            )
+                            Text(text = "$mb MB")
+                        }
+                    }
+                    Text(
+                        text = "调低后立即按最旧的缓存开始清理。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 8.dp)
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showCacheLimit = false }) { Text("关闭") }
+            }
+        )
     }
 }
 

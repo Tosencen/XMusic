@@ -104,6 +104,43 @@ class CachedMusicStore(
     private val _groups = MutableStateFlow<List<CachedMusicGroup>>(emptyList())
     val groups: StateFlow<List<CachedMusicGroup>> = _groups.asStateFlow()
 
+    /** 下载缓存上限（MB）：超过后按最久未缓存（cachedAt 最旧）顺序淘汰。 */
+    private val limitPrefs = context.getSharedPreferences("cached_music_prefs", Context.MODE_PRIVATE)
+    private val _limitMb = MutableStateFlow(limitPrefs.getInt(KEY_CACHE_LIMIT_MB, DEFAULT_CACHE_LIMIT_MB))
+    val limitMb: StateFlow<Int> = _limitMb.asStateFlow()
+
+    fun setLimitMb(mb: Int) {
+        val value = mb.coerceAtLeast(MIN_CACHE_LIMIT_MB)
+        _limitMb.value = value
+        limitPrefs.edit().putInt(KEY_CACHE_LIMIT_MB, value).apply()
+        storeScope.launch { enforceLimit() }
+    }
+
+    /** 当前下载缓存占用字节数。 */
+    val usedBytes: Long
+        get() = _cached.value.sumOf { it.sizeBytes.coerceAtLeast(0) }
+
+    /** 超出上限时淘汰最旧的缓存（正在下载的跳过），直到不超过上限。 */
+    private suspend fun enforceLimit() {
+        stateLoaded.await()
+        mutex.withLock {
+            val limitBytes = _limitMb.value.toLong() * 1024 * 1024
+            var total = _cached.value.sumOf { it.sizeBytes.coerceAtLeast(0) }
+            if (total <= limitBytes) return
+            val keep = _cached.value.toMutableList()
+            for (entry in _cached.value.sortedBy { it.cachedAt }) {
+                if (total <= limitBytes) break
+                val id = mediaIdOf(entry.song)
+                if (id in inFlightDownloads) continue
+                File(dir, entry.fileName).delete()
+                lyricsFileFor(id).delete()
+                keep.remove(entry)
+                total -= entry.sizeBytes.coerceAtLeast(0)
+            }
+            if (keep.size != _cached.value.size) persist(keep)
+        }
+    }
+
     /** UI 无关的下载作用域：不随弹层/页面销毁取消。 */
     private val storeScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -117,6 +154,7 @@ class CachedMusicStore(
             // 加载后、stateLoaded 放行前清理：此时尚无下载在写文件（下载路径先 await stateLoaded）
             cleanupOrphanFiles()
             stateLoaded.complete(Unit)
+            enforceLimit()
         }
     }
 
@@ -355,6 +393,8 @@ class CachedMusicStore(
                         val next = _cached.value.filterNot { mediaIdOf(it.song) == mediaId } + entry
                         persist(next)
                     }
+                    // 写完索引后检查上限（超出则淘汰最旧的缓存）
+                    enforceLimit()
                     // 歌词一并缓存（best-effort：拉词失败不影响音频缓存结果）
                     runCatching {
                         withTimeoutOrNull(LYRICS_FETCH_TIMEOUT_MS) {
@@ -498,6 +538,12 @@ class CachedMusicStore(
     private fun sha1(input: String): String = MessageDigest.getInstance("SHA-1")
         .digest(input.toByteArray())
         .joinToString("") { "%02x".format(it) }
+
+    companion object {
+        const val DEFAULT_CACHE_LIMIT_MB = 300
+        const val MIN_CACHE_LIMIT_MB = 64
+        private const val KEY_CACHE_LIMIT_MB = "limit_mb"
+    }
 
     private fun extensionFor(mimeType: String?, url: String): String {
         val fromMime = when (mimeType?.substringBefore('/')?.lowercase()) {

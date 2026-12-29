@@ -48,6 +48,7 @@ fun CloudMusicScreen(
     val scope = rememberCoroutineScope()
     val result by CloudScanManager.result.collectAsState()
     val scanning by CloudScanManager.scanning.collectAsState()
+    val scanError by CloudScanManager.error.collectAsState()
     val primary by CloudSourceManager.primary
     val playerController: PlayerController = getKoin().get()
     val playerState by playerController.ui.collectAsState()
@@ -91,9 +92,12 @@ fun CloudMusicScreen(
         playerController.playQueue(playable.map { it.toMediaItem() }, startIndex = playable.indexOf(start))
     }
 
-    // 进入页面自动扫描（无结果时）
-    LaunchedEffect(Unit) {
-        if (result == null && !scanning) CloudScanManager.scanRoot()
+    // 进入页面自动扫描：无结果、或缓存结果属于另一个网盘时重新扫
+    LaunchedEffect(primary) {
+        val current = CloudScanManager.result.value
+        if (!scanning && (current == null || current.sourceType != primary)) {
+            CloudScanManager.scanRoot()
+        }
     }
 
     Scaffold(
@@ -144,10 +148,34 @@ fun CloudMusicScreen(
                 }
                 result == null -> {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text(
-                            "暂无网盘音乐（右上角刷新扫描）",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Icon(
+                                Icons.Rounded.CloudOff,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(40.dp)
+                            )
+                            Spacer(Modifier.height(12.dp))
+                            Text(
+                                text = if (primary == null) "未登录网盘音源"
+                                else scanError ?: "暂无网盘音乐",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 32.dp)
+                            )
+                            if (primary == null) {
+                                Spacer(Modifier.height(6.dp))
+                                Text(
+                                    text = "请到 设置 → 网盘音源管理 登录网盘账号",
+                                    fontSize = 12.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            } else {
+                                Spacer(Modifier.height(8.dp))
+                                TextButton(onClick = { scope.launch { CloudScanManager.scanRoot() } }) {
+                                    Text("重新扫描")
+                                }
+                            }
+                        }
                     }
                 }
                 else -> {
