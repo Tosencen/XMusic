@@ -18,10 +18,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.xmgo.music.playback.AliDriveApi
+import com.xmgo.music.playback.CloudScanManager
 import com.xmgo.music.playback.CloudSourceManager
 import com.xmgo.music.playback.CloudSourceType
 import com.xmgo.music.playback.QrLogin
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * 网盘扫码登录弹层（生成式：QrLogin 调 passport 接口生成二维码，itxve 实证）：
@@ -34,6 +36,7 @@ fun CloudWebLoginSheet(
     onSuccess: () -> Unit
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var qrImage by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
     var statusText by remember { mutableStateOf("正在生成二维码…") }
     var session by remember { mutableStateOf<QrLogin.QrSession?>(null) }
@@ -63,12 +66,14 @@ fun CloudWebLoginSheet(
                                         CloudSourceManager.onLoggedIn(type, it.nickname, it.refreshToken)
                                         done = true
                                         Toast.makeText(context, "已登录${type.displayName}", Toast.LENGTH_SHORT).show()
+                                        scope.launch { CloudScanManager.scanRoot() }
                                         onSuccess()
                                     }
                                     .onFailure {
                                         CloudSourceManager.onLoggedIn(type, null, token)
                                         done = true
                                         Toast.makeText(context, "已登录${type.displayName}", Toast.LENGTH_SHORT).show()
+                                        scope.launch { CloudScanManager.scanRoot() }
                                         onSuccess()
                                     }
                             } else {

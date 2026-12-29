@@ -2,20 +2,36 @@ package com.xmgo.music.presentation.screens.about
 
 import android.widget.Toast
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.BugReport
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.PrivacyTip
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -33,17 +49,29 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.xmgo.music.R
 import com.xmgo.music.presentation.components.DisclaimerDialog
+import com.xmgo.music.presentation.shared_components.InlineLoadingIndicator
 import com.xmgo.music.update.AppUpdater
 import com.xmgo.music.utils.appVersion
+import com.xmgo.music.utils.appVersionCode
 import kotlinx.coroutines.launch
 import org.koin.mp.KoinPlatform
+
+private const val PROJECT_URL = "https://github.com/Tosencen/XMusic"
+private const val ISSUES_URL = "https://github.com/Tosencen/XMusic/issues"
+private const val LICENSE_URL = "https://github.com/Tosencen/XMusic/blob/main/LICENSE"
+private const val MYMUSIC_URL = "https://github.com/mytv-android/myMusic"
+private const val XMSLEEP_URL = "https://github.com/Tosencen/XMSLEEP"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -51,6 +79,36 @@ fun AboutScreen(
     onNavigateUp: () -> Unit
 ) {
     val context = LocalContext.current
+    val uriHandler = LocalUriHandler.current
+    val updater: AppUpdater = remember { KoinPlatform.getKoin().get() }
+    var checking by remember { mutableStateOf(false) }
+    var showDisclaimer by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    fun openUrl(url: String) {
+        runCatching { uriHandler.openUri(url) }.onFailure {
+            Toast.makeText(context, "无法打开链接", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun checkUpdate() {
+        if (checking) return
+        checking = true
+        scope.launch {
+            val result = runCatching { updater.check() }
+            checking = false
+            result.onSuccess { info ->
+                if (info == null) {
+                    Toast.makeText(context, "已是最新版本", Toast.LENGTH_SHORT).show()
+                } else {
+                    updater.consume()
+                    updater.offer(info)
+                }
+            }.onFailure {
+                Toast.makeText(context, "检查更新失败", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -74,15 +132,16 @@ fun AboutScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .padding(16.dp),
-            // 模块内容整体居中对齐
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            Spacer(Modifier.height(8.dp))
             // 应用图标：与桌面自适应图标同一套资源（渐变背景 + 圆润音符前景）
             Box(
                 modifier = Modifier
-                    .size(76.dp)
-                    .clip(RoundedCornerShape(22.dp))
+                    .size(84.dp)
+                    .clip(RoundedCornerShape(24.dp))
             ) {
                 Image(
                     painter = painterResource(R.drawable.ic_launcher_background),
@@ -101,76 +160,236 @@ fun AboutScreen(
                         }
                 )
             }
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(Modifier.height(12.dp))
             Text(
                 text = stringResource(R.string.app_name),
-                style = MaterialTheme.typography.headlineMedium,
-                textAlign = TextAlign.Center
+                style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold)
             )
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(Modifier.height(4.dp))
             Text(
                 text = stringResource(R.string.app_tagline),
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = context.appVersion,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center
-            )
-            Spacer(modifier = Modifier.height(12.dp))
-            // 检查更新 / 免责声明（带背景按钮，居中并排）
-            val updater: AppUpdater = remember { KoinPlatform.getKoin().get() }
-            var checking by remember { mutableStateOf(false) }
-            var showDisclaimer by remember { mutableStateOf(false) }
-            val scope = rememberCoroutineScope()
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                FilledTonalButton(
-                    enabled = !checking,
-                    onClick = {
-                        checking = true
-                        scope.launch {
-                            val result = runCatching { updater.check() }
-                            checking = false
-                            result.onSuccess { info ->
-                                if (info == null) {
-                                    Toast.makeText(
-                                        context, "已是最新版本", Toast.LENGTH_SHORT
-                                    ).show()
-                                } else {
-                                    updater.consume()
-                                    updater.offer(info)
-                                }
-                            }.onFailure {
-                                Toast.makeText(
-                                    context, "检查更新失败", Toast.LENGTH_SHORT
-                                ).show()
-                            }
-                        }
-                    }
-                ) {
-                    Text(if (checking) "检查中…" else "检查更新")
-                }
-                FilledTonalButton(onClick = { showDisclaimer = true }) {
-                    Text("免责声明")
-                }
-            }
-            if (showDisclaimer) {
-                DisclaimerDialog(onDismiss = { showDisclaimer = false })
-            }
-            Spacer(modifier = Modifier.height(16.dp))
-            Text(
-                text = stringResource(R.string.about_desc),
                 style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.height(10.dp))
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .padding(horizontal = 14.dp, vertical = 6.dp)
+            ) {
+                Text(
+                    text = "版本 ${context.appVersion}（${context.appVersionCode}） · MIT License",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            Spacer(Modifier.height(20.dp))
+            // 更新与条款
+            AboutCard {
+                AboutRow(
+                    icon = Icons.Rounded.Refresh,
+                    title = "检查更新",
+                    subtitle = "从 GitHub 获取最新版本",
+                    trailing = {
+                        if (checking) {
+                            InlineLoadingIndicator(modifier = Modifier.size(20.dp))
+                        } else {
+                            Icon(
+                                Icons.Rounded.ChevronRight,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    },
+                    onClick = ::checkUpdate
+                )
+                AboutDivider()
+                AboutRow(
+                    icon = Icons.Rounded.PrivacyTip,
+                    title = "免责声明",
+                    subtitle = "使用条款、版权与担保说明",
+                    trailing = {
+                        Icon(
+                            Icons.Rounded.ChevronRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    },
+                    onClick = { showDisclaimer = true }
+                )
+            }
+
+            Spacer(Modifier.height(12.dp))
+            // 项目信息
+            AboutCard {
+                AboutRow(
+                    icon = Icons.AutoMirrored.Rounded.OpenInNew,
+                    title = "项目主页",
+                    subtitle = "github.com/Tosencen/XMusic",
+                    trailing = externalIcon(),
+                    onClick = { openUrl(PROJECT_URL) }
+                )
+                AboutDivider()
+                AboutRow(
+                    icon = Icons.Rounded.BugReport,
+                    title = "问题反馈",
+                    subtitle = "github.com/Tosencen/XMusic/issues",
+                    trailing = externalIcon(),
+                    onClick = { openUrl(ISSUES_URL) }
+                )
+                AboutDivider()
+                AboutRow(
+                    icon = Icons.Rounded.Code,
+                    title = "开源许可",
+                    subtitle = "MIT License · 第三方依赖声明",
+                    trailing = externalIcon(),
+                    onClick = { openUrl(LICENSE_URL) }
+                )
+                AboutDivider()
+                AboutRow(
+                    icon = Icons.Rounded.Favorite,
+                    title = "参考项目",
+                    subtitle = "myMusic（AGPL-3.0）、XMSLEEP（MIT）",
+                    trailing = externalIcon(),
+                    onClick = { openUrl(MYMUSIC_URL) }
+                )
+            }
+
+            Spacer(Modifier.height(12.dp))
+            AboutCard {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.Top
+                ) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.secondaryContainer)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Info,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Spacer(Modifier.width(14.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "声明",
+                            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = "本应用仅用于个人学习与练习，不提供任何音乐内容。插件、账号与播放内容由用户自行配置并承担相应责任，完整条款见上方「免责声明」。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(20.dp))
+            Text(
+                text = "XMusic ${context.appVersion}（构建 ${context.appVersionCode}）\n" +
+                    "Kotlin · Jetpack Compose · Media3\n" +
+                    "请遵守当地法律与各平台服务条款。",
+                style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center
+                textAlign = TextAlign.Center,
+                lineHeight = MaterialTheme.typography.bodySmall.lineHeight * 1.3f,
+                modifier = Modifier.padding(bottom = 24.dp)
             )
         }
+    }
+
+    if (showDisclaimer) {
+        DisclaimerDialog(onDismiss = { showDisclaimer = false })
+    }
+}
+
+@Composable
+private fun AboutCard(content: @Composable () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(24.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+    ) { content() }
+}
+
+@Composable
+private fun AboutDivider() {
+    HorizontalDivider(
+        modifier = Modifier.padding(start = 66.dp, end = 16.dp),
+        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+    )
+}
+
+@Composable
+private fun externalIcon(): @Composable () -> Unit = {
+    Icon(
+        Icons.AutoMirrored.Rounded.OpenInNew,
+        contentDescription = null,
+        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.size(18.dp)
+    )
+}
+
+@Composable
+private fun AboutRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    trailing: @Composable () -> Unit,
+    onClick: () -> Unit
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 64.dp)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 10.dp)
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(36.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.secondaryContainer)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+        Spacer(Modifier.width(14.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        trailing()
     }
 }

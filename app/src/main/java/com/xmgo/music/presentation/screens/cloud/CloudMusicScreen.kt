@@ -95,7 +95,7 @@ fun CloudMusicScreen(
     // 进入页面自动扫描：无结果、或缓存结果属于另一个网盘时重新扫
     LaunchedEffect(primary) {
         val current = CloudScanManager.result.value
-        if (!scanning && (current == null || current.sourceType != primary)) {
+        if (!CloudScanManager.scanning.value && (current == null || current.sourceType != primary)) {
             CloudScanManager.scanRoot()
         }
     }

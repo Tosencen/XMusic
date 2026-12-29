@@ -221,7 +221,7 @@ fun LibraryScreen(
                         Text(
                             text = row.title,
                             style = MaterialTheme.typography.bodyLarge,
-                            fontWeight = FontWeight.Medium
+                            fontWeight = FontWeight.Bold
                         )
                         Text(
                             text = row.subtitle,

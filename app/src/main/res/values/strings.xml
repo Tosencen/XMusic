@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">XMusic</string>
-    <string name="app_tagline">本地音乐播放器</string>
+    <string name="app_tagline">插件化音乐播放器</string>
     <string name="navigate_up">返回</string>
 
     <!-- 导航 -->
@@ -58,7 +58,7 @@
     <string name="theme_light">浅色</string>
     <string name="theme_amoled">纯黑</string>
     <string name="about">关于</string>
-    <string name="about_desc">版本和信息</string>
+    <string name="about_desc">版本、项目信息与说明</string>
 
     <!-- 账号 / 音乐库 / 收藏 -->
     <string name="account">账号</string>

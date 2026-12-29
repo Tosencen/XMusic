@@ -35,6 +35,19 @@ val Context.appVersion: String
         ""
     }
 
+val Context.appVersionCode: Long
+    get() = try {
+        val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            packageManager.getPackageInfo(packageName, PackageManager.PackageInfoFlags.of(0))
+        } else {
+            @Suppress("DEPRECATION")
+            packageManager.getPackageInfo(packageName, 0)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) info.longVersionCode else @Suppress("DEPRECATION") info.versionCode.toLong()
+    } catch (e: PackageManager.NameNotFoundException) {
+        0L
+    }
+
 @Composable
 fun anyDarkColorScheme(): ColorScheme {
     // 动态取色每次调用都会查询系统并生成整套 ColorScheme，remember 避免重组频繁重建

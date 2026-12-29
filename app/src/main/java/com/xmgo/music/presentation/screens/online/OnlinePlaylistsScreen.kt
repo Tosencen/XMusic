@@ -23,10 +23,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.QueueMusic
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -56,6 +57,8 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import com.xmgo.music.presentation.shared_components.AppLoading
 
 /** 歌单页（第二个 tab）：在线歌单浏览 —— 分组横向货架 + 推荐歌单两列网格。 */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -84,37 +87,59 @@ fun OnlinePlaylistsScreen(
         loading = true
         error = null
         runCatching { pluginManager.providerFor(primary.id).home(limit = 24) }
-            .onSuccess { content = it }
+            .onSuccess { fetched ->
+                // 「换一批」：插件通常返回同一份推荐，本地再轮流换头并打散，保证每次点击有变化
+                fun <T> List<T>.rotate(by: Int): List<T> =
+                    if (isEmpty()) this else drop(by % size) + take(by % size)
+                content = if (refreshCount == 0) fetched else fetched.copy(
+                    playlists = fetched.playlists.shuffled().rotate(refreshCount),
+                    sections = fetched.sections.map { section ->
+                        section.copy(playlists = section.playlists.shuffled().rotate(refreshCount))
+                    }
+                )
+            }
             .onFailure { error = it.message ?: it.toString() }
         loading = false
     }
 
+    val topBarScrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
+        modifier = Modifier
+            .fillMaxSize()
+            .nestedScroll(topBarScrollBehavior.nestedScrollConnection),
+        containerColor = MaterialTheme.colorScheme.surface,
         topBar = {
-            TopAppBar(
+            LargeFlexibleTopAppBar(
                 title = {
-                    Column {
-                        Text(
-                            text = "歌单",
-                            style = MaterialTheme.typography.displaySmall
-                                .copy(fontWeight = FontWeight.Bold)
-                        )
-                        Text(
-                            text = primary?.let { "${it.name} · 推荐与分类" } ?: "未安装音源插件",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
+                    Text(
+                        text = "歌单",
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                },
+                subtitle = {
+                    Text(
+                        text = primary?.let { "${it.name} · 推荐与分类" } ?: "未安装音源插件",
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer
+                ),
+                scrollBehavior = topBarScrollBehavior
             )
         }
     ) { padding ->
         val data = content
         when {
             loading && data == null -> Box(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding),
                 contentAlignment = Alignment.Center
-            ) { Text("加载中…", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            ) { AppLoading(contained = true) }
 
             data == null -> EmptyState(
                 icon = Icons.Rounded.QueueMusic,
@@ -254,25 +279,26 @@ private fun ShuffleBannerCard(
                 Brush.horizontalGradient(
                     listOf(
                         MaterialTheme.colorScheme.primaryContainer,
-                        MaterialTheme.colorScheme.tertiaryContainer
+                        MaterialTheme.colorScheme.secondaryContainer
                     )
                 )
             )
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 16.dp)
     ) {
+        val contentColor = MaterialTheme.colorScheme.onPrimaryContainer
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
                 .size(44.dp)
                 .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f))
+                .background(contentColor.copy(alpha = 0.12f))
         ) {
             Icon(
                 imageVector = Icons.Rounded.Headphones,
                 contentDescription = null,
                 modifier = Modifier.size(22.dp),
-                tint = MaterialTheme.colorScheme.onSurface
+                tint = contentColor
             )
         }
         Spacer(Modifier.width(14.dp))
@@ -280,12 +306,12 @@ private fun ShuffleBannerCard(
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                color = MaterialTheme.colorScheme.onSurface
+                color = contentColor
             )
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = contentColor.copy(alpha = 0.85f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -296,13 +322,13 @@ private fun ShuffleBannerCard(
             modifier = Modifier
                 .size(44.dp)
                 .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.onSurface)
+                .background(contentColor)
         ) {
             Icon(
                 imageVector = Icons.Rounded.PlayArrow,
                 contentDescription = "随便听听",
                 modifier = Modifier.size(24.dp),
-                tint = MaterialTheme.colorScheme.surface
+                tint = MaterialTheme.colorScheme.primaryContainer
             )
         }
     }

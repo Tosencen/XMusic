@@ -1,13 +1,13 @@
 package com.xmgo.music.presentation.screens.home
 
 import android.content.Context
+import android.graphics.Color as AndroidColor
 import android.util.LruCache
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -22,22 +22,15 @@ import coil3.request.ImageRequest
 import coil3.request.SuccessResult
 import coil3.request.allowHardware
 import coil3.toBitmap
-import com.materialkolor.PaletteStyle
-import com.materialkolor.dynamiccolor.ColorSpec
 import com.materialkolor.ktx.themeColorOrNull
-import com.materialkolor.rememberDynamicColorScheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * 榜单封面取色：对齐 myMusic 的 `CoverSeedRepository` + `rememberCoverTint`。
+ * 榜单封面取色：对齐 myMusic 的 `CoverSeedRepository`。
  *
  * 从榜单封面图请求一张 128px 软件位图，用 MaterialKolor 的 `themeColorOrNull()`
- * 提取主导色作为 seed，LruCache(64) 按封面地址缓存；再由 TonalSpot 动态配色生成
- * 与当前明暗一致的 `primaryContainer` 作为「更多榜单」卡片的背景色。
- *
- * 取色失败（黑底白字艺术字封面、无封面或网络失败）时回退到主题 `primaryContainer`，
- * 保证卡片始终有柔和的主题色底，不会出现一大片深灰。
+ * 提取主导色作为 seed，LruCache(64) 按封面地址缓存。
  */
 private object ChartCoverSeedRepository {
     private val cache = LruCache<String, Int>(64)
@@ -64,24 +57,57 @@ private object ChartCoverSeedRepository {
     }
 }
 
-/** 返回封面对应的容器背景色（带平滑过渡，绘制阶段读值避免配色变化时重组整页）。 */
-@Composable
-fun rememberChartCoverTint(url: String?): State<Color> {
-    val context = LocalContext.current
-    var seed by remember(url) { mutableStateOf(url?.let { ChartCoverSeedRepository.cached(it) }) }
-    LaunchedEffect(url) {
-        seed = if (url.isNullOrBlank()) null else ChartCoverSeedRepository.seedFor(context, url)
+/**
+ * 每个榜单一套自己的同色系渐变（深→浅或浅→深，色相相近）。
+ *
+ * 色相优先取封面主导色；封面是无彩色（黑底艺术字/灰底）或取不到时，
+ * 按榜单 key 稳定散列出一个色相，保证不同榜单卡片颜色互不相同。
+ */
+private fun buildChartGradient(seed: Color?, key: String, dark: Boolean): List<Color> {
+    var hue: Float? = null
+    if (seed != null) {
+        val hsv = FloatArray(3)
+        AndroidColor.colorToHSV(seed.toArgb(), hsv)
+        // 只有饱和度够高才用封面色相；灰/黑/白封面会落回 key 散列
+        if (hsv[1] >= 0.22f && hsv[2] >= 0.15f) hue = hsv[0]
     }
-    val fallback = MaterialTheme.colorScheme.primaryContainer
-    val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
-    val scheme = rememberDynamicColorScheme(
-        seedColor = seed?.let(::Color) ?: fallback,
-        isDark = dark,
-        isAmoled = false,
-        style = PaletteStyle.TonalSpot,
-        contrastLevel = 0.0,
-        specVersion = ColorSpec.SpecVersion.SPEC_2025
-    )
-    val target = if (seed != null) scheme.primaryContainer else fallback
-    return animateColorAsState(target, tween(420), label = "chartCoverTint")
+    if (hue == null) {
+        hue = ((key.hashCode() and 0x7fffffff) % 360).toFloat()
+    }
+    fun h(offset: Int) = ((hue + offset) % 360f + 360f) % 360f
+    return if (dark) {
+        listOf(
+            Color.hsl(h(0), 0.56f, 0.42f),
+            Color.hsl(h(18), 0.50f, 0.30f),
+            Color.hsl(h(-18), 0.46f, 0.22f)
+        )
+    } else {
+        listOf(
+            Color.hsl(h(0), 0.58f, 0.82f),
+            Color.hsl(h(18), 0.50f, 0.74f),
+            Color.hsl(h(-18), 0.46f, 0.64f)
+        )
+    }
 }
+
+/** 返回榜单卡片/详情页用的一组同色系渐变色（带平滑过渡）。 */
+@Composable
+fun rememberChartGradient(url: String?, key: String): List<Color> {
+    val context = LocalContext.current
+    val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    var seed by remember(url, key) { mutableStateOf<Color?>(null) }
+    LaunchedEffect(url, key) {
+        val cached = url?.let { ChartCoverSeedRepository.cached(it) }
+        seed = cached?.let(::Color) ?: if (!url.isNullOrBlank()) {
+            ChartCoverSeedRepository.seedFor(context, url)?.let(::Color)
+        } else null
+    }
+    val target = remember(seed, key, dark) { buildChartGradient(seed, key, dark) }
+    val c0 by animateColorAsState(target[0], tween(420), label = "chartC0")
+    val c1 by animateColorAsState(target[1], tween(420), label = "chartC1")
+    val c2 by animateColorAsState(target[2], tween(420), label = "chartC2")
+    return listOf(c0, c1, c2)
+}
+
+/** 榜单 key：首页卡片与详情页用同一份，保证两处配色一致。 */
+fun chartAccentKey(kind: String, id: String, name: String): String = "$kind:$id:$name"

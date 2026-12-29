@@ -115,10 +115,45 @@ object CloudScanManager {
         _error.value = null
         try {
             val auth = auth(type)
-            // 探测「有内容的盘」——阿里是多盘模型，默认盘可能就是空的
-            val target = targetOf(auth)
+            // 探测「有内容的盘」——阿里是多盘模型（资源库/备份盘/相册…），
+            // 资源库可能是空的，用户的音乐在备份盘；逐个盘列目录，找到第一个有内容的盘
+            val drives = runCatching { AliDriveApi.listMyDrives(auth.accessToken).getOrThrow() }
+                .getOrDefault(emptyList())
+            val cached = auth.userId?.let { resolvedTargets[it] }
+                ?: drives.firstOrNull { it.kind == "resource" }
+                ?: drives.filter { it.usedSize > 0 }.maxByOrNull { it.usedSize }
+                ?: drives.firstOrNull()
+            val candidates = buildList {
+                cached?.let { add(it) }
+                addAll(
+                    drives.filter { it.driveId != cached?.driveId }
+                        .sortedWith(
+                            compareByDescending<AliDriveApi.DriveTarget> { it.kind == "resource" }
+                                .thenByDescending { it.usedSize }
+                        )
+                )
+            }
+            var fallback: Pair<AliDriveApi.DriveTarget, List<AliDriveApi.CloudFile>>? = null
+            var chosen: Pair<AliDriveApi.DriveTarget, List<AliDriveApi.CloudFile>>? = null
+            var firstError: Throwable? = null
+            for (candidate in candidates) {
+                val files = runCatching {
+                    AliDriveApi.listFiles(auth.accessToken, candidate.driveId, candidate.rootFolderId).getOrThrow()
+                }.getOrElse {
+                    if (firstError == null) firstError = it
+                    continue
+                }
+                if (fallback == null) fallback = candidate to files
+                if (files.isNotEmpty()) {
+                    chosen = candidate to files
+                    break
+                }
+            }
+            val picked = chosen ?: fallback ?: throw (firstError ?: error("账号下没有可用的盘"))
+            val (target, files) = picked
+            // 记住实际选中的盘，后面取直链/下钻都用同一个
+            auth.userId?.let { resolvedTargets[it] = target }
             Log.i(TAG, "scanRoot target=${target.label} drive=${target.driveId} parent=${target.rootFolderId}")
-            val files = AliDriveApi.listFiles(auth.accessToken, target.driveId, target.rootFolderId).getOrThrow()
             val audioFiles = files.filter {
                 it.type == "file" && it.name.substringAfterLast('.', "").lowercase() in AUDIO_EXT
             }

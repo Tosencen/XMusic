@@ -252,9 +252,7 @@ fun HomeScreen(
     // 收起后显示在左上角顶栏
     val topBarScrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
-        modifier = Modifier
-            .fillMaxSize()
-            .nestedScroll(topBarScrollBehavior.nestedScrollConnection),
+        modifier = Modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.surface,
         topBar = {
             LargeFlexibleTopAppBar(
@@ -384,7 +382,8 @@ fun HomeScreen(
                     onLongPressSong = { actionsSong = it },
                     actionsSong = actionsSong,
                     onDismissActions = { actionsSong = null },
-                    onNavigateTo = onNavigateTo
+                    onNavigateTo = onNavigateTo,
+                    nestedScrollConnection = topBarScrollBehavior.nestedScrollConnection
                 )
 
                 else -> Box(
@@ -458,13 +457,22 @@ private fun HomeContentList(
     onLongPressSong: (Song) -> Unit = {},
     actionsSong: Song? = null,
     onDismissActions: () -> Unit = {},
-    onNavigateTo: (Screen) -> Unit = {}
+    onNavigateTo: (Screen) -> Unit = {},
+    nestedScrollConnection: androidx.compose.ui.input.nestedscroll.NestedScrollConnection? = null
 ) {
     // 每日推荐只展示前 3 首；key 不混入 index，列表头部增删时后续项 key 不变（组合状态可复用）
     val dailySongs = remember(content.songs) { content.songs.take(DAILY_RECOMMEND_COUNT) }
     val songKeys = remember(dailySongs) { stableKeys(dailySongs) { it.id } }
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
+        // 顶栏滚动连接挂在列表自己身上（PullToRefreshBox 里面），
+        // 下滑时先让大标题展开，展开完后才把手势交给下拉刷新；
+        // 挂在 Scaffold 外层会被下拉刷新先吃掉，大标题收上去就下不来
+        modifier = Modifier
+            .fillMaxSize()
+            .then(
+                if (nestedScrollConnection != null) Modifier.nestedScroll(nestedScrollConnection)
+                else Modifier
+            ),
         contentPadding = PaddingValues(
             start = 12.dp,
             end = 12.dp,
@@ -847,7 +855,12 @@ private fun MoreChartCard(
     chart: com.xmgo.music.data.charts.Chart,
     onClick: () -> Unit
 ) {
-    val tint = rememberChartCoverTint(chart.coverUrl)
+    // 每个榜单按自己的封面/榜单 key 生成同色系渐变，不同榜单颜色互不相同
+    val gradientColors = rememberChartGradient(
+        url = chart.coverUrl,
+        key = chartAccentKey("chart", chart.id, chart.name)
+    )
+    val gradient = Brush.linearGradient(gradientColors)
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -858,10 +871,7 @@ private fun MoreChartCard(
                 .fillMaxWidth()
                 .aspectRatio(1.12f)
                 .clip(MaterialShapes.Arch.toShape())
-                .drawWithCache {
-                    val color = tint.value
-                    onDrawBehind { drawRect(color) }
-                }
+                .background(gradient)
         ) {
             if (chart.coverUrl != null) {
                 AsyncImage(
@@ -874,8 +884,8 @@ private fun MoreChartCard(
                     modifier = Modifier
                         .fillMaxSize()
                         .drawWithCache {
-                            val color = tint.value
-                            onDrawBehind { drawRect(color, blendMode = BlendMode.Screen) }
+                            val brush = Brush.linearGradient(gradientColors)
+                            onDrawBehind { drawRect(brush = brush, blendMode = BlendMode.Screen) }
                         }
                 )
             } else {

@@ -81,43 +81,6 @@ fun SettingsScreen(
         title = stringResource(R.string.settings),
         onNavigateUp = onNavigateUp
     ) {
-        SettingsWithTitle(title = R.string.music_library) {
-            // XMSLEEP 风格：独立小卡拼接（首 24/6、中 6/6、末 6/24），卡间距 4dp，各带左图标
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                XmsSettingsItem(
-                    icon = Icons.Rounded.Folder,
-                    title = stringResource(R.string.local_music),
-                    topDp = 24.dp,
-                    bottomDp = 6.dp,
-                    onClick = { onNavigate(Screen.Local) }
-                )
-                XmsSettingsItem(
-                    icon = Icons.Rounded.History,
-                    title = stringResource(R.string.recently_played),
-                    topDp = 6.dp,
-                    bottomDp = 6.dp,
-                    onClick = { onNavigate(Screen.Recent) }
-                )
-                XmsSettingsItem(
-                    icon = Icons.Rounded.PlaylistAdd,
-                    title = stringResource(R.string.playlists),
-                    topDp = 6.dp,
-                    bottomDp = 6.dp,
-                    onClick = { onNavigate(Screen.Playlists) }
-                )
-                XmsSettingsItem(
-                    icon = Icons.Rounded.Download,
-                    title = stringResource(R.string.cached_music),
-                    topDp = 6.dp,
-                    bottomDp = 24.dp,
-                    onClick = { onNavigate(Screen.CachedMusic) }
-                )
-            }
-        }
-
         // 网盘三件套：去哪听（网盘音乐）→ 用哪个账号（音源管理）→ 怎么听（流畅模式）。
         // 三者都只作用于云盘曲目，拆到「音乐库」里会让「省流量」看起来跟网盘毫无关系。
         SettingsWithTitle(title = R.string.cloud_resource) {

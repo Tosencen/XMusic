@@ -71,7 +71,9 @@ import com.xmgo.music.plugin.PluginManager
 import com.xmgo.music.plugin.model.OnlineAlbum
 import com.xmgo.music.plugin.model.OnlineCollection
 import com.xmgo.music.plugin.model.Song
-import com.xmgo.music.presentation.screens.home.rememberChartCoverTint
+import com.xmgo.music.presentation.screens.home.chartAccentKey
+import com.xmgo.music.presentation.screens.home.rememberChartGradient
+import androidx.compose.ui.graphics.lerp
 import com.xmgo.music.presentation.shared_components.MiniPlayerBottomReserve
 import com.xmgo.music.presentation.shared_components.PlayModeToggleIcon
 import com.xmgo.music.presentation.shared_components.ResolvingIndicator
@@ -186,16 +188,21 @@ fun OnlineDetailScreen(
         }
     }
 
-    // 页面背景：从封面自适应取色向下渐变到主题底色（不再是整页纯黑/纯底色）
-    val coverTint = rememberChartCoverTint(detail?.artworkUrl)
+    // 页面背景：用与首页卡片同一份「榜单同色系渐变」的首色，
+    // 但先与 surface 混合（tops 较深/较浅），保证白色/深色标题文字始终看得清
+    val accentKey = detail?.let { chartAccentKey(it.kind, it.id, it.name) }
+        ?: chartAccentKey(kind, id, "")
+    val pageAccent = rememberChartGradient(detail?.artworkUrl, accentKey)
+    val surfaceColor = MaterialTheme.colorScheme.surface
+    val topColor = lerp(surfaceColor, pageAccent.first(), 0.32f)
     Scaffold(
         modifier = Modifier
             .fillMaxSize()
             .background(
                 Brush.verticalGradient(
-                    0f to coverTint.value,
-                    0.45f to MaterialTheme.colorScheme.surface,
-                    1f to MaterialTheme.colorScheme.surface
+                    0f to topColor,
+                    0.5f to surfaceColor,
+                    1f to surfaceColor
                 )
             ),
         containerColor = Color.Transparent,
@@ -436,8 +443,11 @@ private fun CollectionHeader(
     onDownloadClick: () -> Unit = {},
     onHeightMeasured: (Int) -> Unit = {}
 ) {
-    // 封面底色按封面取色自适应（与「更多榜单」卡片同源），黑底封面用 Screen 混合融进底色
-    val coverTint = rememberChartCoverTint(detail.artworkUrl)
+    // 封面底色与首页榜单卡片同一份同色系渐变，打开详情后颜色能对上
+    val coverGradient = rememberChartGradient(
+        detail.artworkUrl,
+        chartAccentKey(detail.kind, detail.id, detail.name)
+    )
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -449,10 +459,7 @@ private fun CollectionHeader(
                 modifier = Modifier
                     .size(110.dp)
                     .clip(RoundedCornerShape(12.dp))
-                    .drawWithCache {
-                        val color = coverTint.value
-                        onDrawBehind { drawRect(color) }
-                    }
+                    .background(Brush.linearGradient(coverGradient))
             ) {
                 if (detail.artworkUrl != null) {
                     AsyncImage(
@@ -465,8 +472,8 @@ private fun CollectionHeader(
                         modifier = Modifier
                             .fillMaxSize()
                             .drawWithCache {
-                                val color = coverTint.value
-                                onDrawBehind { drawRect(color, blendMode = BlendMode.Screen) }
+                                val brush = Brush.linearGradient(coverGradient)
+                                onDrawBehind { drawRect(brush = brush, blendMode = BlendMode.Screen) }
                             }
                     )
                 } else {
