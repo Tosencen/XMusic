@@ -77,8 +77,22 @@ class ChartRepository(
         NETEASE_TOP_ORIGINAL to "原创榜"
     )
 
+    /** 榜单内存缓存（TTL 5 分钟）：首页与榜单详情页共用，避免每次点榜单都重打十几个接口。 */
+    @Volatile
+    private var cachedCharts: Pair<Long, List<Chart>>? = null
+
     /** 全部可用榜单（失败的平台静默跳过）。 */
-    suspend fun charts(): List<Chart> = withContext(Dispatchers.IO) {
+    suspend fun charts(): List<Chart> {
+        val now = System.currentTimeMillis()
+        cachedCharts?.let { (timestamp, list) ->
+            if (now - timestamp < CACHE_TTL_MS && list.isNotEmpty()) return list
+        }
+        val fresh = fetchCharts()
+        if (fresh.isNotEmpty()) cachedCharts = System.currentTimeMillis() to fresh
+        return fresh
+    }
+
+    private suspend fun fetchCharts(): List<Chart> = withContext(Dispatchers.IO) {
         coroutineScope {
             // 网易云的 playlist/detail 对并发敏感（几个请求同时打会静默失败），
             // 所以网易云串行取；QQ 的 toplist 抗并发，单独放 4 个并发。
@@ -203,6 +217,8 @@ class ChartRepository(
             "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) " +
                 "Chrome/120.0.0.0 Mobile Safari/537.36"
         private const val QQ_SONG_NUM = 50
+
+        private const val CACHE_TTL_MS = 5 * 60_000L
 
         const val QQ_TOP_HOT = 26
         const val QQ_TOP_NEW = 17

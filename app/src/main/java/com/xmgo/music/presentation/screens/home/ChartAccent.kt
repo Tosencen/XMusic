@@ -1,115 +1,87 @@
 package com.xmgo.music.presentation.screens.home
 
+import android.content.Context
+import android.util.LruCache
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
-import kotlin.math.abs
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalContext
+import coil3.SingletonImageLoader
+import coil3.request.ImageRequest
+import coil3.request.SuccessResult
+import coil3.request.allowHardware
+import coil3.toBitmap
+import com.materialkolor.PaletteStyle
+import com.materialkolor.dynamiccolor.ColorSpec
+import com.materialkolor.ktx.themeColorOrNull
+import com.materialkolor.rememberDynamicColorScheme
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
- * 榜单配色：按榜单 id 生成一组**稳定且互相不同**的渐变色。
+ * 榜单封面取色：对齐 myMusic 的 `CoverSeedRepository` + `rememberCoverTint`。
  *
- * 为什么不直接用平台官方榜单封面？
- * QQ 音乐的榜单封面（`pic_h5`）官方就是「黑底白字」的艺术字图（如「巅峰榜·内地」），
- * 一屏十几张卡放下来大半是深灰色，看着像没背景色。
- * 参考项目 myMusic 的做法是给每个榜单一个自己的颜色 —— 这里照做：
- * 以主题主色的色相为基准，按 id 哈希做偏移，得到同色系但可区分的渐变。
+ * 从榜单封面图请求一张 128px 软件位图，用 MaterialKolor 的 `themeColorOrNull()`
+ * 提取主导色作为 seed，LruCache(64) 按封面地址缓存；再由 TonalSpot 动态配色生成
+ * 与当前明暗一致的 `primaryContainer` 作为「更多榜单」卡片的背景色。
  *
- * 色相偏移限制在 ±90° 内，保证整体仍与主题协调；再叠加轻微的饱和度/明度差异，
- * 让相邻两张卡也能一眼分开。哈希取自 id，**同一榜单每次进入颜色一致**（不会重排变色）。
+ * 取色失败（黑底白字艺术字封面、无封面或网络失败）时回退到主题 `primaryContainer`，
+ * 保证卡片始终有柔和的主题色底，不会出现一大片深灰。
  */
+private object ChartCoverSeedRepository {
+    private val cache = LruCache<String, Int>(64)
+
+    fun cached(url: String): Int? = if (url.isBlank()) null else cache.get(url)
+
+    suspend fun seedFor(context: Context, url: String): Int? {
+        if (url.isBlank()) return null
+        cache.get(url)?.let { return it }
+        val request = ImageRequest.Builder(context)
+            .data(url)
+            .size(128)
+            .allowHardware(false)
+            .memoryCacheKey("$url#color")
+            .build()
+        val result = SingletonImageLoader.get(context).execute(request) as? SuccessResult ?: return null
+        val seed = withContext(Dispatchers.Default) {
+            runCatching {
+                result.image.toBitmap().asImageBitmap().themeColorOrNull()?.toArgb()
+            }.getOrNull()
+        } ?: return null
+        cache.put(url, seed)
+        return seed
+    }
+}
+
+/** 返回封面对应的容器背景色（带平滑过渡，绘制阶段读值避免配色变化时重组整页）。 */
 @Composable
-fun chartAccentColors(chartId: String): Pair<Color, Color> {
-    val primary = MaterialTheme.colorScheme.primary
-    val tertiary = MaterialTheme.colorScheme.tertiary
-    return remember(chartId, primary, tertiary) {
-        computeChartAccentColors(chartId, primary, tertiary)
+fun rememberChartCoverTint(url: String?): State<Color> {
+    val context = LocalContext.current
+    var seed by remember(url) { mutableStateOf(url?.let { ChartCoverSeedRepository.cached(it) }) }
+    LaunchedEffect(url) {
+        seed = if (url.isNullOrBlank()) null else ChartCoverSeedRepository.seedFor(context, url)
     }
-}
-
-private fun computeChartAccentColors(
-    chartId: String,
-    primary: Color,
-    tertiary: Color
-): Pair<Color, Color> {
-    // FNV-1a：短 id 也能稳定散列，且分布均匀
-    var hash = -2128831035L // 2166136261 的有符号表示
-    for (ch in chartId) {
-        hash = (hash xor ch.code.toLong()) * 16777619L
-    }
-    val h = hash and 0xFFFFFFFFL
-    val bucket = h % 7L                    // 0..6
-    val fine = ((h shr 8) % 100L) / 100f    // 0..1 的小数扰动
-
-    val ph = rgbToHue(primary)
-    val ps = rgbToSaturation(primary)
-    val pl = rgbToLightness(primary)
-    val th = rgbToHue(tertiary)
-    val ts = rgbToSaturation(tertiary)
-    val tl = rgbToLightness(tertiary)
-
-    // 起点色：从主色出发，在 ±90° 内按桶偏移
-    val startHue = wrapHue(ph + (bucket - 3) * 26f + (fine - 0.5f) * 10f)
-    val startSat = (ps * (0.86f + (bucket % 3) * 0.08f)).coerceIn(0.15f, 0.85f)
-    val startLight = (pl * (0.92f + (bucket % 4) * 0.05f)).coerceIn(0.22f, 0.72f)
-
-    // 终点色：向 tertiary 靠拢一点，形成同色系渐变
-    val endHue = wrapHue(startHue + 18f + (th - ph) * 0.25f)
-    val endSat = (ts * (0.9f + (bucket % 2) * 0.06f)).coerceIn(0.15f, 0.85f)
-    val endLight = (tl * (0.9f + (bucket % 3) * 0.05f)).coerceIn(0.18f, 0.62f)
-
-    return hslToColor(startHue, startSat, startLight) to
-        hslToColor(endHue, endSat, endLight)
-}
-
-/** 色相环绕到 [0, 360)。 */
-private fun wrapHue(h: Float): Float {
-    val m = h % 360f
-    return if (m < 0f) m + 360f else m
-}
-
-private fun rgbToHue(c: Color): Float {
-    val r = c.red
-    val g = c.green
-    val b = c.blue
-    val max = maxOf(r, g, b)
-    val min = minOf(r, g, b)
-    val delta = max - min
-    if (delta == 0f) return 0f
-    return when (max) {
-        r -> 60f * (((g - b) / delta) % 6f)
-        g -> 60f * (((b - r) / delta) + 2f)
-        else -> 60f * (((r - g) / delta) + 4f)
-    }
-}
-
-private fun rgbToSaturation(c: Color): Float {
-    val max = maxOf(c.red, c.green, c.blue)
-    val min = minOf(c.red, c.green, c.blue)
-    if (max == 0f) return 0f
-    return (max - min) / max
-}
-
-private fun rgbToLightness(c: Color): Float = (maxOf(c.red, c.green, c.blue) + minOf(c.red, c.green, c.blue)) / 2f
-
-/** HSL → Color（sRGB）。 */
-private fun hslToColor(h: Float, s: Float, l: Float): Color {
-    val c = (1f - abs(2f * l - 1f)) * s
-    val hp = h / 60f
-    val x = c * (1f - abs(hp % 2f - 1f))
-    val (r1, g1, b1) = when (hp.toInt()) {
-        0 -> Triple(c, x, 0f)
-        1 -> Triple(x, c, 0f)
-        2 -> Triple(0f, c, x)
-        3 -> Triple(0f, x, c)
-        4 -> Triple(x, 0f, c)
-        else -> Triple(c, 0f, x)
-    }
-    val m = l - c / 2f
-    return Color(
-        red = (r1 + m).coerceIn(0f, 1f),
-        green = (g1 + m).coerceIn(0f, 1f),
-        blue = (b1 + m).coerceIn(0f, 1f),
-        alpha = 1f
+    val fallback = MaterialTheme.colorScheme.primaryContainer
+    val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val scheme = rememberDynamicColorScheme(
+        seedColor = seed?.let(::Color) ?: fallback,
+        isDark = dark,
+        isAmoled = false,
+        style = PaletteStyle.TonalSpot,
+        contrastLevel = 0.0,
+        specVersion = ColorSpec.SpecVersion.SPEC_2025
     )
+    val target = if (seed != null) scheme.primaryContainer else fallback
+    return animateColorAsState(target, tween(420), label = "chartCoverTint")
 }

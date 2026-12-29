@@ -47,7 +47,7 @@ sealed class Screen : NavKey {
     /** 网盘音乐（主音源）。 */
     @Serializable data object CloudMusic : Screen()
 
-    /** 在线集合详情（kind = playlist | album | artist）。 */
+    /** 在线集合详情（kind = playlist | album | artist | chart）。 */
     @Serializable
     data class OnlineDetail(
         val kind: String,

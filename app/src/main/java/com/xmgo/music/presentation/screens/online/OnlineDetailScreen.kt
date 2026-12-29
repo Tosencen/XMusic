@@ -81,7 +81,7 @@ import kotlinx.coroutines.launch
 import org.koin.compose.getKoin
 
 /**
- * 在线集合详情页：歌单 / 专辑 / 歌手（kind = playlist | album | artist）。
+ * 在线集合详情页：歌单 / 专辑 / 歌手 / 榜单（kind = playlist | album | artist | chart）。
  * 头部元数据 + 播放全部 + 整批下载 + 歌曲列表；歌手附专辑横滑。
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -96,6 +96,7 @@ fun OnlineDetailScreen(
     val pluginManager: PluginManager = getKoin().get()
     val playerController: PlayerController = getKoin().get()
     val detailCache: OnlineDetailCache = getKoin().get()
+    val chartRepository: com.xmgo.music.data.charts.ChartRepository = getKoin().get()
     val scope = rememberCoroutineScope()
 
     var detail by remember { mutableStateOf<OnlineCollection?>(null) }
@@ -119,11 +120,30 @@ fun OnlineDetailScreen(
         loading = true
         error = null
         try {
-            val provider = pluginManager.providerFor(sourceId)
-            val loaded = when (kind) {
-                "album" -> provider.albumDetails(id)
-                "artist" -> provider.artistDetails(id)
-                else -> provider.playlistDetails(id)
+            val loaded = if (kind == "chart") {
+                // 榜单由宿主内置直连平台榜单接口，不走插件的 playlistDetails
+                val chart = chartRepository.charts().firstOrNull { it.id == id }
+                    ?: error("榜单不存在或已失效")
+                OnlineCollection(
+                    kind = "chart",
+                    id = chart.id,
+                    name = chart.name,
+                    description = chart.description,
+                    artworkUrl = chart.coverUrl,
+                    ownerName = when (chart.sourceId) {
+                        "netease" -> "网易云音乐"
+                        "qq" -> "QQ音乐"
+                        else -> chart.sourceId
+                    },
+                    songs = chart.songs
+                )
+            } else {
+                val provider = pluginManager.providerFor(sourceId)
+                when (kind) {
+                    "album" -> provider.albumDetails(id)
+                    "artist" -> provider.artistDetails(id)
+                    else -> provider.playlistDetails(id)
+                }
             }
             detail = loaded
             detailCache.put(cacheKey, loaded)
@@ -432,6 +452,7 @@ private fun CollectionHeader(
                     when (detail.kind) {
                         "artist" -> "歌手"
                         "album" -> "专辑"
+                        "chart" -> "榜单"
                         else -> "歌单"
                     },
                     detail.ownerName,
