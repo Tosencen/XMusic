@@ -184,7 +184,7 @@ private fun SettingsLookAndFeelContent() {
             val isDark = XmgoTheme.isDark(theme, systemInDark)
             val isAmoled = XmgoTheme.isAmoled(theme)
 
-            // XMSLEEP 配色模块风格：无外层卡片，居中 FlowRow 色块容器（一行4个、共2行）
+            // 参考配色模块风格：无外层卡片，居中 FlowRow 色块容器（一行4个、共2行）
             // 随封面取色无独立开关：选莫奈取色即开启，选其它配色自动关闭
             FlowRow(
                 modifier = Modifier

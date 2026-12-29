@@ -126,7 +126,7 @@ fun PaletteSelector(
         contrast = contrast
     )
 
-    // XMSLEEP 配色模块风格：无外层卡片，64dp 圆角色块容器 + 内圈 48dp 圆形色带 + 选中打勾
+    // 参考配色模块风格：无外层卡片，64dp 圆角色块容器 + 内圈 48dp 圆形色带 + 选中打勾
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
@@ -302,7 +302,7 @@ fun SettingsWithTitle(
     }
 }
 
-/** XMSLEEP 风格条目左侧图标徽章：40dp 圆角方块 primary 10% 底 + 24dp 图标。 */
+/** 参考风格条目左侧图标徽章：40dp 圆角方块 primary 10% 底 + 24dp 图标。 */
 @Composable
 fun SettingsIconBadge(icon: ImageVector) {
     Box(
@@ -322,7 +322,7 @@ fun SettingsIconBadge(icon: ImageVector) {
 }
 
 /**
- * XMSLEEP 风格设置条目卡：独立小卡（surfaceVariant 30% 背景、无阴影），
+ * 参考风格设置条目卡：独立小卡（surfaceVariant 30% 背景、无阴影），
  * 行内左图标徽章 + 标题/描述（titleMedium / bodySmall onSurfaceVariant），行距 h20/v16。
  * 组内多条通过 topDp/bottomDp 形成「首条 24/6、中间 6/6、末条 6/24、单条 24/24」拼接样式。
  */

@@ -16,8 +16,8 @@ android {
         applicationId = "com.xmgo.music"
         minSdk = 26
         targetSdk = 37
-        versionCode = 28
-        versionName = "1.9.2"
+        versionCode = 29
+        versionName = "1.9.3"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -139,7 +139,7 @@ dependencies {
     implementation(libs.androidx.room.ktx)
     ksp(libs.androidx.room.compiler)
     implementation(libs.androidx.palette.ktx)
-    // 底部导航毛玻璃（对齐 XMSLEEP 的 AnimatedBottomNav 悬浮胶囊形态）
+    // 底部导航毛玻璃（参考项目的 AnimatedBottomNav 悬浮胶囊形态）
     implementation(libs.haze)
     // 折叠屏铰链/姿态检测（WindowInfoTracker）
     implementation(libs.androidx.window)

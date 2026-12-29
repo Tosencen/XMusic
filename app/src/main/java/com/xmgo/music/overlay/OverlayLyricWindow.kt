@@ -531,8 +531,10 @@ object OverlayLyricWindow {
                 (transMode == TRANS_SOURCE_ONLY || transMode == TRANS_TRANSLATION_ONLY ||
                     translation.isEmpty())
             if (!subIsNext) return -1
-            val total = spacing(mainSize()) + transGapDp * density + spacing(transSize()) + 12f * density
-            val primaryBottom = height / 2f - total / 2f + spacing(mainSize()) + transGapDp * density
+            val mainRow = slotSize()
+            val gap = transGapDp * density
+            val blockH = mainRow + gap + spacing(transSize())
+            val primaryBottom = height / 2f - blockH / 2f + mainRow + gap
             return if (y > primaryBottom) idx + 1 else -1
         }
 
@@ -574,23 +576,20 @@ object OverlayLyricWindow {
         private fun slotSize(): Float = mainSize() * lineSpacingPct / 100f
 
         /**
-         * 主行 + 副行实际需要的最小高度。
-         * 两排模式也按「副行可能存在」算：否则换到没有译文/下一句的句子时高度会跳，看着很晃。
+         * 窗口高度：主行行高（= 字号 × 行距设置）+ 副行高度 + 间距 + 上下留白。
+         * 两排模式按「副行可能存在」预留，换到没有译文/下一句的句子时高度不会跳。
          */
-        private fun minContentHeight(): Float {
-            val prim = spacing(mainSize()) + 12f * density
-            return if (lineCount <= 1) prim
-            else prim + spacing(transSize()) + transGapDp * density
+        private fun reservedHeight(): Float {
+            val mainRow = maxOf(slotSize(), spacing(mainSize()))
+            return if (lineCount <= 1) {
+                mainRow + 12f * density
+            } else {
+                mainRow + transGapDp * density + spacing(transSize()) + 12f * density
+            }
         }
 
         override fun onMeasure(widthSpec: Int, heightSpec: Int) {
-            // 最多两排：主行高度（受行距设置影响）+ 副行高度（存在时），窗口不再按三行算
-            val h = if (lineCount <= 1) {
-                maxOf(slotSize(), minContentHeight())
-            } else {
-                maxOf(slotSize() + spacing(transSize()) + transGapDp * density, minContentHeight())
-            }
-            setMeasuredDimension(MeasureSpec.getSize(widthSpec), Math.round(h))
+            setMeasuredDimension(MeasureSpec.getSize(widthSpec), Math.round(reservedHeight()))
         }
 
         override fun onDetachedFromWindow() {
@@ -724,7 +723,9 @@ object OverlayLyricWindow {
                 else -> v.translation.ifEmpty { v.next }
             }
             if (primary.isEmpty() && subline.isEmpty()) return
-            val mainH = spacing(v.mainSize)
+            // 主行行高跟随「行间距」设置（字号 × 行距倍数），副行排在其下方；
+            // 之前主行只按字形高度算，行间距设置完全没生效，两排会挤在一起
+            val mainH = maxOf(v.mainSize * lineSpacingPct / 100f, spacing(v.mainSize))
             val subH = if (subline.isNotEmpty()) spacing(trans) else 0f
             val blockH = mainH + if (subline.isNotEmpty()) gap + subH else 0f
             val blockTop = height / 2f - blockH / 2f + dy

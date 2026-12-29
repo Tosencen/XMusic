@@ -47,18 +47,6 @@ Android 音乐播放器，插件化架构：应用本体只是一个插件运行
 
 上游所用组件与许可（摘自其 `THIRD_PARTY_NOTICES.md`，本项目未打包这些资源，仅按依赖引入同名开源库）：[MaterialKolor](https://github.com/jordond/MaterialKolor)（MIT，封面动态取色）、[Haze](https://github.com/chrisbanes/haze)（Apache-2.0，MiniPlayer / 导航栏 / 底部播放条毛玻璃）、[Media3 FFmpeg audio extension](https://github.com/androidx/media/tree/1.11.1/libraries/decoder_ffmpeg)（Apache-2.0 / LGPL-2.1-or-later）。
 
-### [XMSLEEP](https://github.com/Tosencen/XMSLEEP)（MIT）
-
-- 项目主页：<https://github.com/Tosencen/XMSLEEP>
-- 许可证：MIT License
-
-参考内容与本项目对应落点：
-
-| 参考内容 | 参考了什么 | 本项目落点 |
-| --- | --- | --- |
-| 底部导航「滑入式胶囊」 | 选中项展开为「图标 + 文字」、胶囊底跟随滑动、容器悬浮毛玻璃；用 `TextMeasurer` 预测量标题宽度、单一 `updateTransition` 统管胶囊宽度/位置/项宽/透明度 | `BottomTabBar.kt` |
-| 页面切换转场 | 从小到大出现的缩放转场（`scaleIn(0.94f)` + `fadeIn` / `scaleOut(0.94f)` + `fadeOut`，220ms `FastOutSlowInEasing`），主页与次级页共用一套配方 | `utils/Extensions.kt`（`navPushTransform` / `navPopTransform` / `navPredictivePopTransform`） |
-
 ## 许可证与版权说明
 
 ### 本项目

@@ -104,7 +104,7 @@ fun SourcePreferenceScreen(onNavigateUp: () -> Unit) {
                         Text(
                             text = title,
                             style = MaterialTheme.typography.bodyLarge,
-                            fontWeight = FontWeight.Medium
+                            fontWeight = FontWeight.Bold
                         )
                         Text(
                             text = if (sourceId == null) "换源时按主音源顺序尝试"

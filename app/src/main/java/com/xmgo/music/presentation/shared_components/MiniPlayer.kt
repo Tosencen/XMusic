@@ -92,7 +92,7 @@ import kotlin.math.roundToInt
 /**
  * 底部悬浮层的几何参数（tab 栏 / MiniPlayer / 回到顶部按钮 共用）。
  *
- * 底部导航改为 XMSLEEP 悬浮胶囊形态后，遮挡高度随「页面有没有底 tab 栏」而变，
+ * 底部导航改为 悬浮胶囊形态后，遮挡高度随「页面有没有底 tab 栏」而变，
  * 故由 [LocalBottomOverlayReserve] 下发，而不是各处写死的常量。
  */
 object BottomOverlayReserve {

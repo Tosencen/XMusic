@@ -71,7 +71,6 @@ private const val PROJECT_URL = "https://github.com/Tosencen/XMusic"
 private const val ISSUES_URL = "https://github.com/Tosencen/XMusic/issues"
 private const val LICENSE_URL = "https://github.com/Tosencen/XMusic/blob/main/LICENSE"
 private const val MYMUSIC_URL = "https://github.com/mytv-android/myMusic"
-private const val XMSLEEP_URL = "https://github.com/Tosencen/XMSLEEP"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -251,7 +250,7 @@ fun AboutScreen(
                 AboutRow(
                     icon = Icons.Rounded.Favorite,
                     title = "参考项目",
-                    subtitle = "myMusic（AGPL-3.0）、XMSLEEP（MIT）",
+                    subtitle = "myMusic（AGPL-3.0）",
                     trailing = externalIcon(),
                     onClick = { openUrl(MYMUSIC_URL) }
                 )

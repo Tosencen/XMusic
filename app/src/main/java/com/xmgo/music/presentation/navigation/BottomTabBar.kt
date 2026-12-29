@@ -60,9 +60,9 @@ private fun tabIdOf(screen: Screen?): Int = when (screen) {
 val BottomTabBarHeight = 112.dp
 
 /**
- * 底部导航（XMSLEEP 风格：滑入式胶囊 + 悬浮毛玻璃）。
+ * 底部导航（参考风格：滑入式胶囊 + 悬浮毛玻璃）。
  *
- * 对齐 XMSLEEP 的 `AnimatedBottomNav`：
+ * 参考项目的 `AnimatedBottomNav`：
  * - **滑入式胶囊**：选中项展开为「图标 + 文字」，胶囊底（primaryContainer）
  *   跟随选中项平滑滑动；未选中项只留图标（文字透明度 0）。
  * - **悬浮毛玻璃容器**：对齐 myMusic 的 `FloatingNavBar` 背景——

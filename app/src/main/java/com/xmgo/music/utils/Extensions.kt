@@ -85,7 +85,7 @@ fun String.toPaletteStyle(): PaletteStyle = when (this) {
 }
 
 /**
- * 页面切换统一配方（对齐 XMSLEEP 的 NavHost 转场）：
+ * 页面切换统一配方（参考项目的 NavHost 转场）：
  * 新页从 0.94 倍「从小放大 + 淡入」出现，旧页缩小到 0.94 倍淡出，220ms FastOutSlowInEasing。
  * 不带左右方向，主页 tab 切换与进入/返回次级页面共用同一份动画。
  */

@@ -58,7 +58,7 @@ data class AnimatedNavItem(
 /**
  * 胶囊底 + 滑入式底部导航。
  *
- * 移植自 XMSLEEP（同为老陈的 MIT 项目）的 `AnimatedBottomNav`：
+ * 参考开源项目的 `AnimatedBottomNav`：
  * - 单一 updateTransition 统管胶囊宽度 / 胶囊位置 / 项宽度 / 文字透明度 / 图标颜色，
  *   所有属性共享同一动画时钟，从机制上杜绝不同步。
  * - 标题宽度用 TextMeasurer 预测量并缓存，项宽度按内容计算而非写死，适配多语言。

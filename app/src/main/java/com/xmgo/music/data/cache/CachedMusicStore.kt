@@ -431,6 +431,27 @@ class CachedMusicStore(
     suspend fun removeMany(mediaIds: Collection<String>): Unit =
         mediaIds.forEach { remove(it) }
 
+    /** 清理全部下载缓存（歌曲文件与歌词 sidecar），保留分组定义。返回清理的歌曲数。 */
+    suspend fun clearAll(): Int = withContext(Dispatchers.IO) {
+        stateLoaded.await()
+        mutex.withLock {
+            batchJob?.cancel()
+            val entries = _cached.value
+            val count = entries.size
+            entries.forEach { entry ->
+                val mediaId = mediaIdOf(entry.song)
+                File(dir, entry.fileName).delete()
+                lyricsFileFor(mediaId).delete()
+            }
+            persist(emptyList())
+            cleanupOrphanFiles()
+            _progress.value = emptyMap()
+            _cachingIds.value = emptySet()
+            _batchProgress.value = null
+            count
+        }
+    }
+
     // ---------------------------------------------------------------- 分组
 
     suspend fun createGroup(name: String): String = withContext(Dispatchers.IO) {

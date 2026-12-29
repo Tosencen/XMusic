@@ -68,7 +68,7 @@ import kotlinx.coroutines.launch
 import org.koin.compose.getKoin
 
 /**
- * 插件与登录页（XMSLEEP 设置条目卡样式）：
+ * 插件与登录页（参考设置条目卡样式）：
  * 账号模块（登录入口）+ 插件模块（已安装 / 在线目录 / 操作卡）。
  * 已安装 = 独立小卡拼接行（图标徽章 + 名称 + 版本·主音源状态·可更新），
  * 点击行进详情弹窗（更新/主音源开关/登录/移除）。
@@ -232,7 +232,7 @@ fun PluginsScreen(onNavigateUp: () -> Unit) {
                 }
             } else {
                 item {
-                    // XMSLEEP 风格：独立小卡拼接（首 24/6、中 6/6、末 6/24），卡间距 4dp
+                    // 参考风格：独立小卡拼接（首 24/6、中 6/6、末 6/24），卡间距 4dp
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         installed.forEachIndexed { index, plugin ->
                             InstalledRow(
@@ -278,7 +278,7 @@ fun PluginsScreen(onNavigateUp: () -> Unit) {
 
             if (available.isNotEmpty()) {
                 item {
-                    // XMSLEEP 风格：独立小卡拼接，卡间距 4dp
+                    // 参考风格：独立小卡拼接，卡间距 4dp
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         available.forEachIndexed { index, release ->
                             CatalogCard(
@@ -547,7 +547,7 @@ private fun SectionTitle(text: String) {
 }
 
 /**
- * 已安装插件行（XMSLEEP 条目卡样式）：
+ * 已安装插件行（参考条目卡样式）：
  * 图标徽章 + 名称 + 「版本 · 主音源状态」摘要（有新版时追加「可更新 vX」），整行可点进详情。
  */
 @Composable
@@ -571,7 +571,7 @@ private fun InstalledRow(
     )
 }
 
-/** 目录条目（XMSLEEP 条目卡样式）：图标徽章 + 名称/描述 + 安装按钮。 */
+/** 目录条目（参考条目卡样式）：图标徽章 + 名称/描述 + 安装按钮。 */
 @Composable
 private fun CatalogCard(
     release: CatalogRelease,

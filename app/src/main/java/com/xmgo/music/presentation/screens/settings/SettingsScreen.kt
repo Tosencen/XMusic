@@ -53,6 +53,10 @@ import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.sp
 import com.xmgo.music.data.cache.CachedMusicStore
+import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.runtime.rememberCoroutineScope
+import android.widget.Toast
+import kotlinx.coroutines.launch
 import java.util.Locale
 
 @Composable
@@ -70,6 +74,8 @@ fun SettingsScreen(
     val cacheLimitMb by cachedMusicStore.limitMb.collectAsState()
     val cachedEntries by cachedMusicStore.cached.collectAsState()
     var showCacheLimit by remember { mutableStateOf(false) }
+    var showClearCache by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     val cacheUsedMb = cachedEntries.sumOf { it.sizeBytes.coerceAtLeast(0) } / 1024.0 / 1024.0
     // 主音源的登录态直接写在「网盘音乐」副标题上，不点进去就知道有没有登
     val primaryState = cloudSources.firstOrNull { it.type == primary }
@@ -206,21 +212,41 @@ fun SettingsScreen(
         }
 
         SettingsWithTitle(title = R.string.storage) {
-            XmsSettingsItem(
-                icon = Icons.Rounded.Storage,
-                title = "下载缓存上限",
-                description = "当前占用 ${String.format(Locale.US, "%.1f", cacheUsedMb)} MB，超出后自动清理最旧的缓存",
-                topDp = 24.dp,
-                bottomDp = 24.dp,
-                trailing = {
-                    Text(
-                        text = "$cacheLimitMb MB",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                },
-                onClick = { showCacheLimit = true }
-            )
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                XmsSettingsItem(
+                    icon = Icons.Rounded.Storage,
+                    title = "下载缓存上限",
+                    description = "当前占用 ${String.format(Locale.US, "%.1f", cacheUsedMb)} MB，超出后自动清理最旧的缓存",
+                    topDp = 24.dp,
+                    bottomDp = 6.dp,
+                    trailing = {
+                        Text(
+                            text = "$cacheLimitMb MB",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    },
+                    onClick = { showCacheLimit = true }
+                )
+                XmsSettingsItem(
+                    icon = Icons.Rounded.DeleteSweep,
+                    title = "清理缓存",
+                    description = if (cachedEntries.isEmpty()) "暂无缓存"
+                    else "已缓存 ${cachedEntries.size} 首，占用 ${String.format(Locale.US, "%.1f", cacheUsedMb)} MB",
+                    topDp = 6.dp,
+                    bottomDp = 24.dp,
+                    onClick = {
+                        if (cachedEntries.isEmpty()) {
+                            Toast.makeText(context, "暂无缓存", Toast.LENGTH_SHORT).show()
+                        } else {
+                            showClearCache = true
+                        }
+                    }
+                )
+            }
         }
 
         SettingsWithTitle(title = R.string.about) {
@@ -238,6 +264,33 @@ fun SettingsScreen(
     // 网盘音源管理弹窗
     if (showCloudSheet) {
         CloudSourceSheet(onDismiss = { showCloudSheet = false })
+    }
+
+    // 清理缓存确认
+    if (showClearCache) {
+        AlertDialog(
+            onDismissRequest = { showClearCache = false },
+            title = { Text("清理缓存") },
+            text = {
+                Text(
+                    "确定清理全部 ${cachedEntries.size} 首缓存（约 " +
+                        "${String.format(Locale.US, "%.1f", cacheUsedMb)} MB）？" +
+                        "清理后离线播放需要重新缓存，自建歌单里的歌曲不受影响。"
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    scope.launch {
+                        val n = cachedMusicStore.clearAll()
+                        showClearCache = false
+                        Toast.makeText(context, "已清理 $n 首缓存", Toast.LENGTH_SHORT).show()
+                    }
+                }) { Text("清理", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearCache = false }) { Text("取消") }
+            }
+        )
     }
 
     // 下载缓存上限选择
