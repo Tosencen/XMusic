@@ -18,7 +18,7 @@ import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.QrCode
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
+import com.xmgo.music.presentation.shared_components.InlineLoadingIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -118,7 +118,7 @@ fun LoginDialog(
                             .fillMaxWidth()
                             .padding(32.dp),
                         contentAlignment = Alignment.Center
-                    ) { CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 2.dp) }
+                    ) { InlineLoadingIndicator(modifier = Modifier.size(28.dp)) }
 
                     account?.loggedIn == true -> AccountPanel(account!!, pluginName)
 
@@ -309,7 +309,7 @@ private fun QrPanel(
         when {
             busy && challenge == null -> Box(
                 modifier = Modifier.padding(40.dp)
-            ) { CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 2.dp) }
+            ) { InlineLoadingIndicator(modifier = Modifier.size(28.dp)) }
 
             error != null && challenge == null -> Text(
                 text = error,
@@ -388,11 +388,10 @@ private fun CredentialPanel(
             modifier = Modifier.fillMaxWidth()
         ) {
             if (busy) {
-                CircularProgressIndicator(
+                InlineLoadingIndicator(
                     modifier = Modifier
                         .size(18.dp)
-                        .padding(end = 8.dp),
-                    strokeWidth = 2.dp
+                        .padding(end = 8.dp)
                 )
             }
             Text(if (busy) "验证中…" else "登录")

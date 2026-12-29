@@ -95,7 +95,8 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import com.xmgo.music.presentation.login.LoginDialog
 import com.xmgo.music.presentation.navigation.Screen
-import com.xmgo.music.presentation.shared_components.CircleBackdropWavyIndicator
+import com.xmgo.music.presentation.shared_components.AppLoading
+import com.xmgo.music.presentation.shared_components.ExpressivePullRefreshIndicator
 import com.xmgo.music.presentation.shared_components.MiniPlayerBottomReserve
 import com.xmgo.music.presentation.shared_components.ResolvingIndicator
 import com.xmgo.music.presentation.shared_components.ProviderChipsRow
@@ -323,10 +324,9 @@ fun HomeScreen(
                 },
                 modifier = Modifier.fillMaxSize(),
                 indicator = {
-                    PullToRefreshDefaults.Indicator(
+                    ExpressivePullRefreshIndicator(
                         state = refreshState,
-                        isRefreshing = refreshing,
-                        modifier = Modifier.align(Alignment.TopCenter)
+                        isRefreshing = refreshing
                     )
                 }
             ) {
@@ -347,7 +347,8 @@ fun HomeScreen(
                         modifier = Modifier.fillMaxSize(),
                         contentAlignment = Alignment.Center
                     ) {
-                        CircleBackdropWavyIndicator(
+                        AppLoading(
+                            contained = true,
                             modifier = Modifier.offset(y = (-96).dp)
                         )
                     }
@@ -981,6 +982,7 @@ private fun FeaturedRankCard(
             Text(
                 text = song.artists.joinToString(" / ").ifEmpty { song.album.orEmpty() },
                 style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.Light,
                 color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis

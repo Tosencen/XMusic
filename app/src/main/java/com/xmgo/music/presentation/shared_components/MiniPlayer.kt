@@ -41,7 +41,6 @@ import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SkipNext
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -391,9 +390,8 @@ fun MiniPlayer(
                             .clickable(onClick = playerController::togglePlayPause)
                     ) {
                         if (showLoading) {
-                            CircularProgressIndicator(
+                            InlineLoadingIndicator(
                                 modifier = Modifier.size(20.dp),
-                                strokeWidth = 1.5.dp,
                                 color = MaterialTheme.colorScheme.onSecondaryContainer
                             )
                         } else {

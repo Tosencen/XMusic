@@ -36,7 +36,6 @@ import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SearchOff
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -803,9 +802,8 @@ private fun SearchField(
             }
         )
         if (loading) {
-            CircularProgressIndicator(
-                modifier = Modifier.size(22.dp),
-                strokeWidth = 2.dp
+            com.xmgo.music.presentation.shared_components.InlineLoadingIndicator(
+                modifier = Modifier.size(22.dp)
             )
             Spacer(Modifier.width(8.dp))
         } else {
@@ -1068,9 +1066,7 @@ private fun SongResults(
 ) {
     if (results.isEmpty()) {
         if (loading) {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator()
-            }
+            com.xmgo.music.presentation.shared_components.AppLoading(contained = true)
         } else {
             EmptyHint("没有找到相关歌曲")
         }
@@ -1143,9 +1139,7 @@ private fun AggregatedSongResults(
 ) {
     if (tracks.isEmpty()) {
         if (loading) {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator()
-            }
+            com.xmgo.music.presentation.shared_components.AppLoading(contained = true)
         } else {
             EmptyHint("没有找到相关歌曲")
         }

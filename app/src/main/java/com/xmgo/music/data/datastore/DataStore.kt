@@ -43,9 +43,10 @@ data object PreferencesKeys {
     val OVERLAY_LYRIC_TRANS_MODE = intPreferencesKey("overlay_lyric_trans_mode")
 }
 
+/** 默认深色模式（对齐 myMusic / XMSLEEP 的观感）；用户手动切过主题后按偏好保存值生效。 */
 @Composable
 fun rememberAppTheme() =
-    rememberPreference(key = PreferencesKeys.THEME, defaultValue = XmgoTheme.SYSTEM)
+    rememberPreference(key = PreferencesKeys.THEME, defaultValue = XmgoTheme.DARK)
 
 @Composable
 fun rememberPaletteStyle() =

@@ -17,7 +17,6 @@ import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.SwapHoriz
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -255,10 +254,7 @@ private fun SongActionsDropdown(
                 },
                 leadingIcon = {
                     if (isCaching) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.width(20.dp),
-                            strokeWidth = 2.dp
-                        )
+                        InlineLoadingIndicator(modifier = Modifier.width(20.dp))
                     } else {
                         Icon(
                             imageVector = if (isCached) Icons.Rounded.DownloadDone else Icons.Rounded.Download,

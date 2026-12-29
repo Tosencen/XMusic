@@ -206,7 +206,7 @@ fun SongRow(
             Text(
                 text = title,
                 style = MaterialTheme.typography.bodyLarge,
-                fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
+                fontWeight = FontWeight.Bold,
                 color = content,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -214,6 +214,7 @@ fun SongRow(
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Light,
                 color = if (isCurrent) content.copy(alpha = 0.8f)
                 else MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,

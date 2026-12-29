@@ -140,9 +140,7 @@ fun CloudMusicScreen(
         Column(modifier = Modifier.padding(padding)) {
             when {
                 scanning -> {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator()
-                    }
+                    com.xmgo.music.presentation.shared_components.AppLoading(contained = true)
                 }
                 result == null -> {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {

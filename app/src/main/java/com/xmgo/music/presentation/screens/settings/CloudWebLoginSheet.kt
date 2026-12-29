@@ -118,7 +118,7 @@ fun CloudWebLoginSheet(
                             .background(MaterialTheme.colorScheme.surfaceContainer),
                         contentAlignment = Alignment.Center
                     ) {
-                        CircularProgressIndicator(modifier = Modifier.size(36.dp))
+                        com.xmgo.music.presentation.shared_components.InlineLoadingIndicator(modifier = Modifier.size(36.dp))
                     }
                 }
                 Spacer(Modifier.height(14.dp))

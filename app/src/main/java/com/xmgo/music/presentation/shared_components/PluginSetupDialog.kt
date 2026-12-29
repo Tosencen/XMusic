@@ -28,7 +28,6 @@ import androidx.compose.material.icons.rounded.FileOpen
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -254,11 +253,10 @@ fun PluginSetupDialog(
                         enabled = installingIds.isEmpty() && !busy
                     ) {
                         if (busy) {
-                            CircularProgressIndicator(
+                            InlineLoadingIndicator(
                                 modifier = Modifier
                                     .padding(end = 8.dp)
-                                    .size(16.dp),
-                                strokeWidth = 2.dp
+                                    .size(16.dp)
                             )
                         } else {
                             Icon(
@@ -328,11 +326,10 @@ private fun CatalogSetupCard(
                     )
                 }
                 if (installing) {
-                    CircularProgressIndicator(
+                    InlineLoadingIndicator(
                         modifier = Modifier
                             .padding(end = 10.dp)
-                            .size(18.dp),
-                        strokeWidth = 2.dp
+                            .size(18.dp)
                     )
                 } else if (installed) {
                     Text(

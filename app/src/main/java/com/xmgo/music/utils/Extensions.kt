@@ -4,15 +4,12 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.compose.animation.ContentTransform
-import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
@@ -74,32 +71,31 @@ fun String.toPaletteStyle(): PaletteStyle = when (this) {
     else -> throw IllegalArgumentException("Not a valid palette: $this")
 }
 
-private val navTween = tween<androidx.compose.ui.unit.IntOffset>(
-    durationMillis = 380,
-    easing = FastOutSlowInEasing
-)
+/**
+ * 页面切换统一配方（对齐 XMSLEEP 的 NavHost 转场）：
+ * 新页从 0.94 倍「从小放大 + 淡入」出现，旧页缩小到 0.94 倍淡出，220ms FastOutSlowInEasing。
+ * 不带左右方向，主页 tab 切换与进入/返回次级页面共用同一份动画。
+ */
+private const val NAV_SCALE = 0.94f
+private val navScaleTween = tween<Float>(durationMillis = 220, easing = FastOutSlowInEasing)
 
-private val navFadeTween = tween<Float>(
-    durationMillis = 380,
-    easing = FastOutSlowInEasing
-)
+private val navScaleEnter = scaleIn(initialScale = NAV_SCALE, animationSpec = navScaleTween) +
+    fadeIn(navScaleTween)
+
+private val navScaleExit = scaleOut(targetScale = NAV_SCALE, animationSpec = navScaleTween) +
+    fadeOut(navScaleTween)
 
 val navPushTransform = ContentTransform(
-    targetContentEnter = slideInHorizontally(navTween) { it },
-    initialContentExit = slideOutHorizontally(navTween) { it / 3 } + fadeOut(navFadeTween)
+    targetContentEnter = navScaleEnter,
+    initialContentExit = navScaleExit
 )
 
 val navPopTransform = ContentTransform(
-    targetContentEnter = EnterTransition.None,
-    initialContentExit = slideOutHorizontally(navTween) { it }
+    targetContentEnter = navScaleEnter,
+    initialContentExit = navScaleExit
 )
 
-val navPredictivePopTransform: (Int) -> ContentTransform = { _ ->
-    ContentTransform(
-        targetContentEnter = EnterTransition.None,
-        initialContentExit = slideOutHorizontally(navTween) { it }
-    )
-}
+val navPredictivePopTransform: (Int) -> ContentTransform = { _ -> navPopTransform }
 
 fun NavBackStack<NavKey>.navigateBack() {
     if (size == 1) return

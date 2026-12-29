@@ -184,7 +184,7 @@ class OverlayLyricManager(
     private fun readStyle(prefs: androidx.datastore.preferences.core.Preferences): OverlayLyricWindow.OverlayStyle {
         val systemDark = (context.resources.configuration.uiMode and
             Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
-        val theme = prefs[PreferencesKeys.THEME] ?: XmgoTheme.SYSTEM
+        val theme = prefs[PreferencesKeys.THEME] ?: XmgoTheme.DARK
         return OverlayLyricWindow.OverlayStyle(
             fontPx = prefs[KEY_FONT_SIZE] ?: 16,
             widthPct = prefs[KEY_WIDTH] ?: 90,

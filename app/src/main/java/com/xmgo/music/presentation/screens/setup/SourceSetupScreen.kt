@@ -24,7 +24,7 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.LibraryMusic
-import androidx.compose.material3.CircularProgressIndicator
+import com.xmgo.music.presentation.shared_components.InlineLoadingIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -234,15 +234,9 @@ private fun SourceItemRow(item: SourceSetupItem) {
 @Composable
 private fun StatusIcon(state: SourceSetupItem.State) {
     when (state) {
-        SourceSetupItem.State.Pending -> CircularProgressIndicator(
-            modifier = Modifier.size(18.dp),
-            strokeWidth = 2.dp
-        )
+        SourceSetupItem.State.Pending -> InlineLoadingIndicator(modifier = Modifier.size(18.dp))
 
-        SourceSetupItem.State.Installing -> CircularProgressIndicator(
-            modifier = Modifier.size(18.dp),
-            strokeWidth = 2.dp
-        )
+        SourceSetupItem.State.Installing -> InlineLoadingIndicator(modifier = Modifier.size(18.dp))
 
         SourceSetupItem.State.Done -> Icon(
             imageVector = Icons.Rounded.CheckCircle,

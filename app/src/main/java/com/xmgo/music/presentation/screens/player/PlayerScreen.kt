@@ -465,10 +465,9 @@ private fun PlayerScreenContent(onNavigateUp: () -> Unit) {
                 // 加载态同样走 [rememberDelayedLoading]，跟 MiniPlayer 一致：
                 // 预缓冲的短抖动不闪转圈
                 if (showLoading) {
-                    CircularProgressIndicator(
+                    com.xmgo.music.presentation.shared_components.InlineLoadingIndicator(
                         modifier = Modifier.size(30.dp),
-                        color = Color.Black,
-                        strokeWidth = 3.dp
+                        color = Color.Black
                     )
                 } else {
                     Icon(
@@ -536,10 +535,9 @@ private fun PlayerScreenContent(onNavigateUp: () -> Unit) {
                                     strokeWidth = 2.dp
                                 )
                             } else {
-                                CircularProgressIndicator(
+                                com.xmgo.music.presentation.shared_components.InlineLoadingIndicator(
                                     modifier = Modifier.size(24.dp),
-                                    color = Color.White,
-                                    strokeWidth = 2.dp
+                                    color = Color.White
                                 )
                             }
                         }

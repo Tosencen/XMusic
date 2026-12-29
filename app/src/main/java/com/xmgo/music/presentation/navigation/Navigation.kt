@@ -317,6 +317,8 @@ fun Nav() {
         val showMiniPlayer = when (backStack.lastOrNull()) {
             Screen.Home,
             Screen.Playlists,
+            Screen.OnlinePlaylists,
+            Screen.PlaylistDetail,
             Screen.Library,
             Screen.Local,
             Screen.Recent,

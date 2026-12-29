@@ -70,6 +70,7 @@ import com.xmgo.music.plugin.model.Song
 import com.xmgo.music.presentation.shared_components.MiniPlayerBottomReserve
 import com.xmgo.music.presentation.shared_components.PlayModeToggleIcon
 import com.xmgo.music.presentation.shared_components.ResolvingIndicator
+import com.xmgo.music.presentation.shared_components.InlineLoadingIndicator
 import com.xmgo.music.presentation.shared_components.SkeletonBlock
 import com.xmgo.music.presentation.shared_components.SongActionsMenu
 import com.xmgo.music.presentation.shared_components.SongRow
@@ -576,11 +577,10 @@ private fun DownloadPlaylistButton(
         )
     ) {
         when {
-            progress != null && progress <= 0f -> CircularProgressIndicator(
+            progress != null && progress <= 0f -> InlineLoadingIndicator(
                 modifier = Modifier
                     .size(24.dp)
                     .semantics { contentDescription = "取消下载" },
-                strokeWidth = 2.dp,
                 color = MaterialTheme.colorScheme.primary
             )
 
