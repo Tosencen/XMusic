@@ -74,11 +74,11 @@ Copyright (c) 2026 Tochen
 
 ### 参考项目 myMusic 的「许可证」章节（原文复刻）
 
-> 应用代码与纳入的 music-lib 均使用 GNU Affero General Public License v3.0。完整文本见 [LICENSE](LICENSE)。
+> 应用代码与纳入的 music-lib 均使用 GNU Affero General Public License v3.0。完整文本见 [LICENSE](https://github.com/mytv-android/myMusic/blob/main/LICENSE)。
 >
 > 这是一个学习项目。请遵守所在地法律和各音乐平台的服务条款，不要将程序或下载内容用于商业用途。
 
-来源：<https://github.com/mytv-android/myMusic#许可证>（上段为原文，其中 `[LICENSE](LICENSE)` 指上游仓库的 `LICENSE` 文件）。
+来源：<https://github.com/mytv-android/myMusic#许可证>（上段为原文复刻，仅把 `LICENSE` 相对链接改为上游绝对地址以免指向本项目）。
 
 ### AGPL-3.0 许可文档版权（原文复刻）
 
