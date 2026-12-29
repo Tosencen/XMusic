@@ -61,6 +61,10 @@ object CloudScanManager {
     private val _result = MutableStateFlow<CloudScanResult?>(null)
     val result: StateFlow<CloudScanResult?> = _result.asStateFlow()
 
+    /** 最近一次扫描失败原因（null = 无错误）：登录态失效/网络异常时不再伪装成「没有音乐」。 */
+    private val _error = MutableStateFlow<String?>(null)
+    val error: StateFlow<String?> = _error.asStateFlow()
+
     /** 已探测到的「有内容的盘」，按 userId 缓存（取直链/下钻都要用同一个 drive_id）。 */
     private val resolvedTargets = mutableMapOf<String, AliDriveApi.DriveTarget>()
 
@@ -102,8 +106,13 @@ object CloudScanManager {
 
     /** 扫描主音源根目录（登录成功/刷新时调用）。 */
     suspend fun scanRoot() {
-        val type = CloudSourceManager.primary.value ?: return
+        val type = CloudSourceManager.primary.value
+        if (type == null) {
+            _error.value = "未登录网盘音源，请先在 设置 → 网盘音源管理 登录"
+            return
+        }
         _scanning.value = true
+        _error.value = null
         try {
             val auth = auth(type)
             // 探测「有内容的盘」——阿里是多盘模型，默认盘可能就是空的
@@ -118,8 +127,12 @@ object CloudScanManager {
                 CloudTrack(it.fileId, it.name, it.size, type)
             }
             _result.value = CloudScanResult(type, target.rootFolderId, "全部音乐", tracks, folders)
+            _error.value = null
             Log.i(TAG, "scanRoot: ${folders.size} folders, ${tracks.size} audio files (type=$type)")
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            // 登录过期/网络失败：给出明确原因，UI 据此展示错误与重试，而不是空列表
+            _error.value = e.message?.takeIf { it.isNotBlank() } ?: "扫描网盘失败，请检查网络或重新登录"
             Log.w(TAG, "scanRoot failed: $e")
         } finally {
             _scanning.value = false
@@ -145,6 +158,7 @@ object CloudScanManager {
                 )
                 Log.i(TAG, "scanFolder[$folderName]: ${r.folders.size} folders, ${r.tracks.size} audio files")
                 _result.value = r
+                _error.value = null
                 r
             }.getOrNull()
         }

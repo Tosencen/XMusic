@@ -95,7 +95,8 @@ fun XmgoTheme(
     }
 
     if (!view.isInEditMode) {
-        LaunchedEffect(isDark) {
+        val scheme = schemeState.value
+        LaunchedEffect(isDark, scheme.surface) {
             // view.context 可能是 ContextThemeWrapper 等包装，裸 as? Activity 会静默失败
             // （状态栏设置从未执行）：遍历 ContextWrapper 找宿主 Activity
             val activity = generateSequence(view.context) { base ->
@@ -104,6 +105,10 @@ fun XmgoTheme(
                 ?: return@LaunchedEffect
             val window = activity.window
             window.statusBarColor = Color.Transparent.toArgb()
+            // 窗口底色跟随主题：页面切换缩放/淡入淡出时露出的底层不再是系统默认白色
+            window.setBackgroundDrawable(
+                android.graphics.drawable.ColorDrawable(scheme.surface.toArgb())
+            )
             WindowInsetsControllerCompat(window, view).also { wic ->
                 wic.isAppearanceLightStatusBars = !isDark
                 wic.isAppearanceLightNavigationBars = !isDark

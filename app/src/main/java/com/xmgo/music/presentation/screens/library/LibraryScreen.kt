@@ -21,22 +21,21 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Cloud
-import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.MaterialShapes
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -44,8 +43,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -53,6 +52,7 @@ import com.xmgo.music.data.cache.CachedMusicStore
 import com.xmgo.music.data.datastore.FavoritesStore
 import com.xmgo.music.data.datastore.RecentStore
 import com.xmgo.music.data.local.dao.RecentPlayDao
+import com.xmgo.music.playback.CloudSourceManager
 import com.xmgo.music.presentation.navigation.Screen
 import com.xmgo.music.presentation.shared_components.MiniPlayerBottomReserve
 import com.xmgo.music.presentation.shared_components.SongRowSegmentGap
@@ -60,7 +60,7 @@ import com.xmgo.music.presentation.shared_components.songRowSegmentShape
 import org.koin.compose.getKoin
 
 /** 「我的」：音乐库总入口（喜欢 / 最近 / 缓存卡片 + 分段列表），对齐 myMusic 的信息密度。 */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun LibraryScreen(
     onNavigate: (Screen) -> Unit
@@ -77,34 +77,51 @@ fun LibraryScreen(
     val localRecents by recentPlayDao.observeCount().collectAsState(initial = 0)
     val cached by cachedMusicStore.cached.collectAsState()
     val playlists by playlistRepository.observePlaylists().collectAsState(initial = emptyList())
+    val cloudSources by CloudSourceManager.sources.collectAsState()
+    val cloudPrimary by CloudSourceManager.primary
     val recentCount = localRecents + onlineRecents.size + cloudRecents.size
     val playlistCount = playlists.size
 
+    // 网盘登录态（之前写死「未连接」，登录后仍显示未连接）
+    val primaryCloud = cloudSources.firstOrNull { it.type == cloudPrimary && it.loggedIn }
+        ?: cloudSources.firstOrNull { it.loggedIn }
+    val cloudSubtitle = primaryCloud?.let { state ->
+        state.type.displayName + (state.nickname?.let { " · $it" } ?: " · 已登录")
+    } ?: "未登录"
+    val cloudTrailing = if (primaryCloud != null) "已登录" else "未登录"
+
+    val topBarScrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
+        modifier = Modifier
+            .fillMaxSize()
+            .nestedScroll(topBarScrollBehavior.nestedScrollConnection),
+        containerColor = MaterialTheme.colorScheme.surface,
         topBar = {
-            TopAppBar(
+            LargeFlexibleTopAppBar(
                 title = {
-                    Column {
-                        Text(
-                            text = "我的",
-                            style = MaterialTheme.typography.headlineLarge
-                                .copy(fontWeight = FontWeight.Bold)
-                        )
-                        Text(
-                            text = "本机音乐库 · 未连接同步",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                    Text(
+                        text = "我的",
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                },
+                subtitle = {
+                    Text(
+                        text = "本机音乐库 · 未连接同步",
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 },
                 actions = {
-                    IconButton(onClick = { onNavigate(Screen.CloudMusic) }) {
-                        Icon(Icons.Rounded.Cloud, contentDescription = "网盘音乐")
-                    }
                     IconButton(onClick = { onNavigate(Screen.Settings) }) {
                         Icon(Icons.Rounded.Settings, contentDescription = "设置")
                     }
-                }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer
+                ),
+                scrollBehavior = topBarScrollBehavior
             )
         }
     ) { padding ->
@@ -134,7 +151,7 @@ fun LibraryScreen(
                         )
                         StatCard(
                             title = "云端音乐",
-                            subtitle = "未连接",
+                            subtitle = cloudSubtitle,
                             container = MaterialTheme.colorScheme.surfaceContainerHigh,
                             content = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.weight(1f),
@@ -168,11 +185,9 @@ fun LibraryScreen(
 
             val rows = listOf(
                 LibraryRow("本地音乐", "扫描手机里的音乐", Icons.Rounded.Folder) { onNavigate(Screen.Local) },
-                LibraryRow("网盘音乐", "阿里云盘直连播放", Icons.Rounded.Cloud, trailing = "未连接") { onNavigate(Screen.CloudMusic) },
+                LibraryRow("网盘音乐", "阿里云盘直连播放", Icons.Rounded.Cloud, trailing = cloudTrailing) { onNavigate(Screen.CloudMusic) },
                 LibraryRow("自建歌单", "混排本地、插件与网盘", Icons.Rounded.PlaylistAdd, trailing = "${playlistCount} 个") { onNavigate(Screen.Playlists) },
-                LibraryRow("下载与缓存", "离线歌曲与分组", Icons.Rounded.Download, trailing = "${cached.size} 首") { onNavigate(Screen.CachedMusic) },
                 LibraryRow("均衡器", "预设与频段增益", Icons.Rounded.Equalizer) { onNavigate(Screen.Equalizer) },
-                LibraryRow("历史", "最近播放记录", Icons.Rounded.History, trailing = "$recentCount 首") { onNavigate(Screen.Recent) },
                 LibraryRow("设置", "外观、插件与关于", Icons.Rounded.Settings) { onNavigate(Screen.Settings) }
             )
             items(rows.size) { index ->
@@ -276,11 +291,29 @@ private fun StatCard(
             overflow = TextOverflow.Ellipsis
         )
         if (value != null) {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Box(modifier = Modifier.fillMaxWidth()) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = value,
+                        style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
+                        color = content,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = content.copy(alpha = 0.85f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                // 喜欢图标放在模块右下角
                 if (icon != null) {
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
+                            .align(Alignment.BottomEnd)
                             .size(44.dp)
                             .clip(MaterialShapes.Cookie9Sided.toShape())
                             .background(content)
@@ -293,20 +326,6 @@ private fun StatCard(
                         )
                     }
                 }
-                Text(
-                    text = value,
-                    style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
-                    color = content,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = content.copy(alpha = 0.85f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
             }
         } else {
             Text(

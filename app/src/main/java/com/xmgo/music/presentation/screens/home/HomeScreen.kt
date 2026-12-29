@@ -48,6 +48,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.carousel.HorizontalMultiBrowseCarousel
@@ -75,6 +76,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -137,7 +139,7 @@ private fun chartSourceLabel(charts: List<com.xmgo.music.data.charts.Chart>): St
  * 首页：右上角问候大标题 + 在线推荐内容（home handler：分组货架 / 推荐歌单 / 每日歌曲）。
  * 顶栏：左搜索、右收藏/设置；本地音乐等入口在 设置 → 音乐库。
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun HomeScreen(
     onNavigateToSearch: () -> Unit,
@@ -246,54 +248,38 @@ fun HomeScreen(
         }
     }
 
+    // 参考项目 PageScaffold：LargeFlexibleTopAppBar，大标题随列表上滑收起，
+    // 收起后显示在左上角顶栏
+    val topBarScrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
+        modifier = Modifier
+            .fillMaxSize()
+            .nestedScroll(topBarScrollBehavior.nestedScrollConnection),
+        containerColor = MaterialTheme.colorScheme.surface,
         topBar = {
-            // 参考项目的 PageScaffold：图标行在上、大标题 + 副标在下（手机版大标题布局）
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .statusBarsPadding()
-                    .padding(top = 4.dp, bottom = 4.dp)
-            ) {
-                Row(
-                    horizontalArrangement = Arrangement.End,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(end = 4.dp)
-                ) {
-                    IconButton(onClick = { refreshTick++ }) {
-                        Icon(
-                            imageVector = Icons.Rounded.Refresh,
-                            contentDescription = "刷新榜单"
-                        )
-                    }
-                    IconButton(onClick = onNavigateToSettings) {
-                        Icon(
-                            imageVector = Icons.Rounded.Settings,
-                            contentDescription = "设置"
-                        )
-                    }
-                }
-                Column(modifier = Modifier.padding(horizontal = 16.dp)) {
+            LargeFlexibleTopAppBar(
+                title = {
                     Text(
                         text = "榜单",
-                        style = MaterialTheme.typography.displaySmall
-                            .copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                },
+                subtitle = {
                     Text(
                         // 副标写**榜单来源**（榜单是宿主内置直连网易云/QQ 的），
                         // 不是上面那排音源 chips 选中的推荐源 —— 写错会让人以为榜单来自那个源
                         text = chartSourceLabel(charts),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                }
-            }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer
+                ),
+                scrollBehavior = topBarScrollBehavior
+            )
         }
     ) { padding ->
         val refreshState = rememberPullToRefreshState()

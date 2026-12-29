@@ -4,8 +4,11 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
@@ -24,6 +27,7 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import com.xmgo.music.playback.PlayerController
+import com.xmgo.music.presentation.adaptive.rememberAdaptiveLayout
 import com.xmgo.music.presentation.screens.about.AboutScreen
 import com.xmgo.music.presentation.screens.home.HomeScreen
 import com.xmgo.music.presentation.screens.player.PlayerScreen
@@ -85,7 +89,20 @@ fun Nav() {
     }
     // 底部四 tab：仅在根 tab 页面显示，进入二级页自动隐藏
     val showTabs = backStack.lastOrNull() in TabRootScreens
-    Box(modifier = Modifier.fillMaxSize()) {
+    // 平板宽屏 / 折叠屏书本姿态：设置类页面用双栏（左列表 + 右详情）
+    val adaptive = rememberAdaptiveLayout()
+    val settingsSubpages = setOf<Screen>(
+        Screen.SettingsLookAndFeel,
+        Screen.OverlayLyricSettings,
+        Screen.Equalizer,
+        Screen.SourcePreference,
+        Screen.LxSources,
+        Screen.Plugins,
+        Screen.About
+    )
+    val twoPane = (adaptive.isWide || adaptive.isBookPosture) &&
+        backStack.lastOrNull() in settingsSubpages
+    Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
         // Haze 采样源：包住页面内容层，供底部导航的 hazeChild 采样做毛玻璃。
         // 底栏本身在这个 Box 之外（是兄弟节点），不会形成
         // 「hazeChild 成为自身 haze 源的后代」的 RenderNode 成环。
@@ -102,7 +119,13 @@ fun Nav() {
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .background(MaterialTheme.colorScheme.surface)
                 .haze(hazeState)
+        ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(if (twoPane) Modifier.padding(start = 380.dp) else Modifier)
         ) {
         NavDisplay(
             backStack = backStack,
@@ -306,6 +329,22 @@ fun Nav() {
                 }
             }
         )
+        }
+        if (twoPane) {
+            Row(modifier = Modifier.fillMaxSize()) {
+                Box(
+                    modifier = Modifier
+                        .width(380.dp)
+                        .fillMaxHeight()
+                        .background(MaterialTheme.colorScheme.surface)
+                ) {
+                    SettingsScreen(
+                        onNavigateUp = backStack::navigateBack,
+                        onNavigate = backStack::navigate
+                    )
+                }
+            }
+        }
         } // Haze 采样源 Box 闭合
         } // CompositionLocalProvider 闭合
 

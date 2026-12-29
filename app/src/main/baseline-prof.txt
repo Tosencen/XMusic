@@ -1,0 +1,14 @@
+Lcom/xmgo/music/MusicApp;
+Lcom/xmgo/music/presentation/MainActivity;
+Lcom/xmgo/music/presentation/navigation/NavKt;
+Lcom/xmgo/music/presentation/navigation/NavigationKt;
+Lcom/xmgo/music/presentation/theme/ThemeKt;
+Lcom/xmgo/music/presentation/screens/home/HomeScreenKt;
+Lcom/xmgo/music/presentation/screens/library/LibraryScreenKt;
+Lcom/xmgo/music/presentation/shared_components/MiniPlayerKt;
+Lcom/xmgo/music/presentation/navigation/BottomTabBarKt;
+Lcom/xmgo/music/data/charts/ChartRepository;
+Lcom/xmgo/music/playback/PlayerController;
+Lcom/xmgo/music/playback/PlayerService;
+Lcom/xmgo/music/plugin/PluginManager;
+Lcom/xmgo/music/di/AppModuleKt;
