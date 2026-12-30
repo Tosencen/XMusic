@@ -106,7 +106,9 @@ class PluginManager(private val context: Context) {
      * 键与 [resolveStream] 内一致：`sourceId:rawId`。
      */
     fun invalidateStream(sourceId: String, rawId: String) {
-        streamCache.remove("$sourceId:$rawId")
+        streamCache.snapshot().keys
+            .filter { it == "$sourceId:$rawId" || it.startsWith("$sourceId:$rawId#") }
+            .forEach { streamCache.remove(it) }
     }
 
 
@@ -344,17 +346,21 @@ class PluginManager(private val context: Context) {
             return parseCollection("artist", callHandler(pluginId, "artistDetails", idArgs(id)), pluginId)
         }
 
-        override suspend fun resolveStream(song: Song): StreamInfo {
+        override suspend fun resolveStream(song: Song, quality: String?): StreamInfo {
             requireCapability(pluginId, "resolveStream")
+            val q = quality ?: com.xmgo.music.playback.PlaybackQuality.current
             // 流地址进程内缓存 15 分钟：同一首歌重复点/重解析直接命中，
             // 免再走 Rhino JS + HTTP（流地址通常 20 分钟左右过期）
-            val cacheKey = "$pluginId:${song.rawId}"
+            val cacheKey = "$pluginId:${song.rawId}#$q"
             streamCache.get(cacheKey)?.let { hit ->
                 if (System.currentTimeMillis() - hit.at < STREAM_TTL_MS) return hit.info
                 streamCache.remove(cacheKey)
             }
             val args = JsonObject(
-                mapOf("id" to JsonPrimitive(song.rawId))
+                mapOf(
+                    "id" to JsonPrimitive(song.rawId),
+                    "quality" to JsonPrimitive(q)
+                )
             ).toString()
             // 弱网偶发失败自动重试一次（退避 400ms）；协程取消/超时不重试
             val raw = try {

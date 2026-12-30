@@ -1,7 +1,10 @@
 package com.xmgo.music.playback
 
 import android.util.Log
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -115,41 +118,71 @@ object CloudScanManager {
         _error.value = null
         try {
             val auth = auth(type)
-            // 探测「有内容的盘」——阿里是多盘模型（资源库/备份盘/相册…），
-            // 资源库可能是空的，用户的音乐在备份盘；逐个盘列目录，找到第一个有内容的盘
+            // 探测「有内容的盘」——阿里是多盘模型（资源库/备份盘/相册…）。
+            // 只认文件盘（资源库 / 备份盘）；相册、笔记、保险箱里不会有音乐。
+            // 选盘优先级：根目录直接有音频 > 子目录探测到音频 > 根目录有文件夹 > 任意非空盘。
             val drives = runCatching { AliDriveApi.listMyDrives(auth.accessToken).getOrThrow() }
                 .getOrDefault(emptyList())
+            val fileDrives = drives.filter {
+                it.kind !in setOf("album", "note_drive", "sbox", "shared_album", "alibum")
+            }.ifEmpty { drives }
             val cached = auth.userId?.let { resolvedTargets[it] }
-                ?: drives.firstOrNull { it.kind == "resource" }
-                ?: drives.filter { it.usedSize > 0 }.maxByOrNull { it.usedSize }
-                ?: drives.firstOrNull()
-            val candidates = buildList {
+            val ordered = buildList {
                 cached?.let { add(it) }
                 addAll(
-                    drives.filter { it.driveId != cached?.driveId }
+                    fileDrives.filter { it.driveId != cached?.driveId }
                         .sortedWith(
-                            compareByDescending<AliDriveApi.DriveTarget> { it.kind == "resource" }
+                            compareByDescending<AliDriveApi.DriveTarget> { it.kind == "resource" || it.kind == "backup" }
                                 .thenByDescending { it.usedSize }
                         )
                 )
             }
-            var fallback: Pair<AliDriveApi.DriveTarget, List<AliDriveApi.CloudFile>>? = null
-            var chosen: Pair<AliDriveApi.DriveTarget, List<AliDriveApi.CloudFile>>? = null
+            fun isAudio(f: AliDriveApi.CloudFile) =
+                f.type == "file" && f.name.substringAfterLast('.', "").lowercase() in AUDIO_EXT
+            data class Probe(
+                val target: AliDriveApi.DriveTarget,
+                val files: List<AliDriveApi.CloudFile>,
+                val audio: Int,
+                val folders: Int
+            )
             var firstError: Throwable? = null
-            for (candidate in candidates) {
+            val probes = mutableListOf<Probe>()
+            for (candidate in ordered) {
                 val files = runCatching {
                     AliDriveApi.listFiles(auth.accessToken, candidate.driveId, candidate.rootFolderId).getOrThrow()
                 }.getOrElse {
                     if (firstError == null) firstError = it
                     continue
                 }
-                if (fallback == null) fallback = candidate to files
-                if (files.isNotEmpty()) {
-                    chosen = candidate to files
-                    break
+                val rootAudio = files.count(::isAudio)
+                val folders = files.filter { it.type == "folder" }
+                // 根目录没音频但有文件夹时，抽查前几个文件夹，找出真正存音乐的那个盘
+                var nestedAudio = 0
+                if (rootAudio == 0 && folders.isNotEmpty()) {
+                    for (folder in folders.take(6)) {
+                        val child = runCatching {
+                            AliDriveApi.listFiles(
+                                auth.accessToken, candidate.driveId, folder.fileId, limit = 100, maxPages = 1
+                            ).getOrThrow()
+                        }.getOrDefault(emptyList())
+                        nestedAudio += child.count(::isAudio)
+                        if (nestedAudio > 0) break
+                    }
                 }
+                probes += Probe(candidate, files, rootAudio + nestedAudio, folders.size)
+                // 根目录直接有音频：已经是最佳选择，不用再试别的盘
+                if (rootAudio > 0) break
             }
-            val picked = chosen ?: fallback ?: throw (firstError ?: error("账号下没有可用的盘"))
+            val picked = probes
+                .sortedWith(
+                    compareByDescending<Probe> { it.audio > 0 }
+                        .thenByDescending { it.audio }
+                        .thenByDescending { it.folders > 0 }
+                        .thenByDescending { it.folders }
+                )
+                .firstOrNull()
+                ?.let { it.target to it.files }
+                ?: throw (firstError ?: error("账号下没有可用的盘"))
             val (target, files) = picked
             // 记住实际选中的盘，后面取直链/下钻都用同一个
             auth.userId?.let { resolvedTargets[it] = target }
@@ -172,6 +205,12 @@ object CloudScanManager {
         } finally {
             _scanning.value = false
         }
+    }
+
+    /** 应用级后台扫描：登录弹层关闭/页面离开也不取消（避免登录成功时扫描协程被一起取消）。 */
+    private val bgScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    fun scanRootAsync() {
+        bgScope.launch { scanRoot() }
     }
 
     /** 扫指定目录（目录页下钻用）。成功后直接更新 [result]，UI 立即切换。 */

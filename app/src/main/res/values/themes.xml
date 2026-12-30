@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- windowBackground 与首页背景同色：播放页关闭淡出时快照已消、首页未渲完，
-         窗口底色顶上这一瞬（默认 Material 灰会出现"纯色空档"） -->
+    <!-- 应用默认深色，冷启动窗口底色与深色主题同色：系统为浅色时不会先闪一帧白色。
+         主题确定后由 Theme.kt 在首帧绘制前同步刷新为当前 ColorScheme.surface
+         （用户手动切浅色主题时也不会闪黑） -->
     <style name="Theme.XMusic" parent="android:Theme.Material.NoActionBar">
-        <item name="android:windowBackground">#FAFAFA</item>
+        <item name="android:windowBackground">#121212</item>
     </style>
 </resources>

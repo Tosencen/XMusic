@@ -7,8 +7,10 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
@@ -77,6 +79,15 @@ class ChartRepository(
         NETEASE_TOP_ORIGINAL to "原创榜"
     )
 
+    /** 汽水音乐官方榜（公开接口，和参考项目使用同一组榜单 id 与封面）。 */
+    private data class SodaTop(val id: String, val name: String, val cover: String, val desc: String)
+    private val sodaTops = listOf(
+        SodaTop("7036274230471712007", "热歌榜", "https://p3-luna.douyinpic.com/img/tos-cn-i-b829550vbb/d0d8d48461a62748e84689cdf049b19a.png~tplv-b829550vbb-resize:960:960.png", "汽水音乐内每周热度最高的50首歌，每周四更新"),
+        SodaTop("7060812597884869927", "新歌榜", "https://p3-luna.douyinpic.com/img/tos-cn-i-b829550vbb/f12f7eb5b54d0899c7c724df009668a8.png~tplv-b829550vbb-resize:960:960.png", "近期发行的热度最高的50首新歌，每周四更新"),
+        SodaTop("7061475546400005410", "欧美榜", "https://p3-luna.douyinpic.com/img/tos-cn-i-b829550vbb/33747550ed5499b58feda42a21748637.png~tplv-b829550vbb-resize:960:960.png", "汽水音乐内每周热度最高的50首外文歌曲，每周四更新"),
+        SodaTop("7415959718721494311", "音乐人歌曲榜", "https://p3-luna.douyinpic.com/img/tos-cn-v-2774c002/o8FQKiQQBxHWa2hzsBNAgYOX6iEHEAibADAbfB~tplv-b829550vbb-resize:960:960.png", "抖音音乐人开放平台上传歌曲，综合每周站内热度排序展示")
+    )
+
     /** 榜单内存缓存（TTL 5 分钟）：首页与榜单详情页共用，避免每次点榜单都重打十几个接口。 */
     @Volatile
     private var cachedCharts: Pair<Long, List<Chart>>? = null
@@ -97,15 +108,36 @@ class ChartRepository(
             // 网易云的 playlist/detail 对并发敏感（几个请求同时打会静默失败），
             // 所以网易云串行取；QQ 的 toplist 抗并发，单独放 4 个并发。
             val qqGate = Semaphore(4)
-            val neteaseCharts = async {
-                neteaseTops.mapNotNull { (id, name) -> fetchNetease(id, name) }
+            // 各来源各自限时，慢/被墙的平台不能拖住整页榜单
+            val neteaseJob = async {
+                withTimeoutOrNull(7_000) {
+                    neteaseTops.mapNotNull { (id, name) -> fetchNetease(id, name) }
+                } ?: emptyList()
             }
-            val qqCharts = qqTops.map { (topId, name) ->
-                async { qqGate.withPermit { fetchQq(topId, name) } }
+            val qqJob = async {
+                withTimeoutOrNull(7_000) {
+                    qqTops.map { (topId, name) ->
+                        async { qqGate.withPermit { fetchQq(topId, name) } }
+                    }.awaitAll().filterNotNull()
+                } ?: emptyList()
             }
-            // 网易云在前（飙升 / 热歌 / 新歌 / 原创），QQ 分类榜在后
-            (neteaseCharts.await() + qqCharts.awaitAll())
-                .filterNotNull()
+            val sodaJob = async {
+                withTimeoutOrNull(7_000) {
+                    sodaTops.map { top -> async { fetchSoda(top) } }.awaitAll().filterNotNull()
+                } ?: emptyList()
+            }
+            // QQ 榜单封面单取一次全量映射（参考 myMusic 的 QQProvider.topLists 思路）：
+            // fcg_v8_toplist_cp 的 topinfo.pic_h5 是暗灰底纯文字图，视觉上像没封面；
+            // musicu.fcg 的 frontPicUrl / headPicUrl 才是带代言人/插画的正式榜单封面。
+            val qqCoversJob = async { withTimeoutOrNull(4_000) { qqCoverMap() } ?: emptyMap() }
+            val qqCovers = qqCoversJob.await()
+            val qqList = qqJob.await().map { chart ->
+                val topId = chart.id.removePrefix("qq:").toIntOrNull()
+                val cover = topId?.let { qqCovers[it] }
+                if (cover != null) chart.copy(coverUrl = cover) else chart
+            }
+            // 网易云在前（飙升 / 热歌 / 新歌 / 原创），QQ 分类榜与汽水官方榜在后
+            (neteaseJob.await() + qqList + sodaJob.await())
                 .filter { it.songs.isNotEmpty() }
         }
     }
@@ -116,6 +148,44 @@ class ChartRepository(
         ?: charts().firstOrNull { it.name.contains("飙升") || it.name.contains("热歌") }
 
     // ---------------------------------------------------------------- QQ
+
+    /**
+     * QQ 全量榜单封面映射（topId → 正式封面地址）。
+     *
+     * 参考 myMusic 的 `QQProvider.topLists()`：调 `musicToplist.ToplistInfoServer/GetAll`，
+     * 按 frontPicUrl → mbFrontPicUrl → headPicUrl → mbHeadPicUrl → musichallPicUrl 的顺序取第一张。
+     * 只读取公开榜单元数据，不涉及任何上游源码或资源打包。
+     */
+    private fun qqCoverMap(): Map<Int, String> = runCatching {
+        val payload = """
+            {"comm":{"cv":4747474,"ct":24,"format":"json","inCharset":"utf-8","outCharset":"utf-8",
+            "notice":0,"platform":"yqq.json","needNewCode":1,"uin":"0","g_tk_new_20200303":5381,"g_tk":5381},
+            "topList":{"module":"musicToplist.ToplistInfoServer","method":"GetAll","param":{}}}
+        """.trimIndent().replace(Regex("\\s+"), "")
+        val url = "https://u.y.qq.com/cgi-bin/musicu.fcg?format=json&data=" +
+            java.net.URLEncoder.encode(payload, "UTF-8")
+        val root = json.parseToJsonElement(get(url, referer = "https://y.qq.com/")).jsonObject
+        val groups = root["topList"]?.jsonObject?.get("data")?.jsonObject
+            ?.get("group")?.jsonArray ?: return emptyMap()
+        val covers = mutableMapOf<Int, String>()
+        for (group in groups) {
+            val items = group.jsonObject["toplist"]?.jsonArray ?: continue
+            for (item in items) {
+                val obj = item.jsonObject
+                val topId = obj["topId"]?.jsonPrimitive?.intOrNull ?: continue
+                val cover = firstNonBlank(
+                    obj["frontPicUrl"], obj["mbFrontPicUrl"], obj["headPicUrl"],
+                    obj["mbHeadPicUrl"], obj["musichallPicUrl"]
+                )?.replaceFirst("http://", "https://") ?: continue
+                covers[topId] = cover
+            }
+        }
+        covers
+    }.onFailure { Log.w("ChartRepository", "fetchQq covers failed: ${it.message}") }
+        .getOrDefault(emptyMap())
+
+    private fun firstNonBlank(vararg values: JsonElement?): String? =
+        values.firstNotNullOfOrNull { it?.jsonPrimitive?.contentOrNull?.takeIf(String::isNotBlank) }
 
     private fun fetchQq(topId: Int, fallbackName: String): Chart? = runCatching {
         val url = "https://c.y.qq.com/v8/fcg-bin/fcg_v8_toplist_cp.fcg" +
@@ -152,7 +222,8 @@ class ChartRepository(
             id = "qq:$topId",
             name = info?.get("ListName")?.jsonPrimitive?.contentOrNull ?: fallbackName,
             sourceId = "qq",
-            coverUrl = info?.get("pic_h5")?.jsonPrimitive?.contentOrNull,
+            coverUrl = info?.get("pic_h5")?.jsonPrimitive?.contentOrNull
+                ?.replaceFirst("http://", "https://"),
             description = cleanDescription(info?.get("info")?.jsonPrimitive?.contentOrNull.orEmpty()),
             hotCount = info?.get("listennum")?.jsonPrimitive?.doubleOrNull?.toLong() ?: 0,
             songs = songs
@@ -199,6 +270,55 @@ class ChartRepository(
     }.onSuccess { c -> Log.i("ChartRepository", "netease $playlistId -> ${c?.name} songs=${c?.songs?.size}") }
         .onFailure { Log.w("ChartRepository", "fetchNetease id=$playlistId failed: ${it.message}") }
         .getOrNull()
+
+
+    // ------------------------------------------------------------ 汽水音乐
+
+    private fun fetchSoda(top: SodaTop): Chart? = runCatching {
+        val body = get(
+            "https://api5-lf.qishui.com/luna/charts/${top.id}?charge=0",
+            referer = "https://www.douyin.com/"
+        )
+        val root = json.parseToJsonElement(body).jsonObject
+        val chart = root["chart"]?.jsonObject ?: return null
+        val ranks = chart["track_ranks"]?.jsonArray ?: return null
+        val songs = ranks.mapNotNull { el ->
+            val track = el.jsonObject["track"]?.jsonObject ?: return@mapNotNull null
+            val id = track["id"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            val album = track["album"]?.jsonObject
+            Song(
+                id = id,
+                name = track["name"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null,
+                artists = (track["artists"]?.jsonArray ?: emptyList())
+                    .mapNotNull { it.jsonObject["name"]?.jsonPrimitive?.contentOrNull },
+                album = album?.get("name")?.jsonPrimitive?.contentOrNull,
+                durationMs = track["duration"]?.jsonPrimitive?.longOrNull ?: 0L,
+                artworkUrl = sodaCoverUrl(album?.get("url_cover")?.jsonObject),
+                sourceId = "soda",
+                rawId = id
+            )
+        }
+        Chart(
+            id = "soda:${top.id}",
+            name = chart["title"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: top.name,
+            sourceId = "soda",
+            coverUrl = top.cover,
+            description = top.desc,
+            songs = songs
+        )
+    }.onSuccess { c -> Log.i("ChartRepository", "soda ${top.id} -> ${c?.name} songs=${c?.songs?.size}") }
+        .onFailure { Log.w("ChartRepository", "fetchSoda id=${top.id} failed: ${it.message}") }.getOrNull()
+
+    private fun sodaCoverUrl(image: JsonObject?): String? {
+        image ?: return null
+        val uri = image["uri"]?.jsonPrimitive?.contentOrNull.orEmpty()
+        val prefix = image["template_prefix"]?.jsonPrimitive?.contentOrNull.orEmpty()
+        if (uri.isNotBlank() && prefix.isNotBlank()) {
+            return "https://p3-luna.douyinpic.com/img/$uri~$prefix-resize:960:960.png"
+        }
+        val base = image["urls"]?.jsonArray?.firstOrNull()?.jsonPrimitive?.contentOrNull.orEmpty()
+        return base + uri
+    }
 
     /** 平台榜单简介带 HTML 标签（如 QQ 的 `<br>`），转成纯文本，避免详情页直接显示标签。 */
     private fun cleanDescription(raw: String): String =

@@ -95,19 +95,20 @@ fun XmgoTheme(
     }
 
     if (!view.isInEditMode) {
-        val scheme = schemeState.value
-        LaunchedEffect(isDark, scheme.surface) {
+        val surfaceArgb = schemeState.value.surface.toArgb()
+        // 同步在首帧绘制前刷新窗口底色（原 LaunchedEffect 晚一帧，转场/主题切换时会闪出
+        // 系统默认白色）：页面切换缩放/淡入淡出或 Activity 重建时露出的底层始终是主题色。
+        SideEffect {
             // view.context 可能是 ContextThemeWrapper 等包装，裸 as? Activity 会静默失败
             // （状态栏设置从未执行）：遍历 ContextWrapper 找宿主 Activity
             val activity = generateSequence(view.context) { base ->
                 (base as? android.content.ContextWrapper)?.baseContext
             }.filterIsInstance<android.app.Activity>().firstOrNull()
-                ?: return@LaunchedEffect
+                ?: return@SideEffect
             val window = activity.window
             window.statusBarColor = Color.Transparent.toArgb()
-            // 窗口底色跟随主题：页面切换缩放/淡入淡出时露出的底层不再是系统默认白色
             window.setBackgroundDrawable(
-                android.graphics.drawable.ColorDrawable(scheme.surface.toArgb())
+                android.graphics.drawable.ColorDrawable(surfaceArgb)
             )
             WindowInsetsControllerCompat(window, view).also { wic ->
                 wic.isAppearanceLightStatusBars = !isDark

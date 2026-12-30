@@ -27,6 +27,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Refresh
@@ -125,14 +126,24 @@ private const val DAILY_RECOMMEND_COUNT = 3
 private fun chartSourceName(sourceId: String): String = when (sourceId) {
     "netease" -> "网易云音乐"
     "qq" -> "QQ音乐"
+    "soda" -> "汽水音乐"
+    "kugou" -> "酷狗音乐"
+    "kuwo" -> "酷我音乐"
+    "migu" -> "咪咕音乐"
+    "apple" -> "Apple Music"
     else -> sourceId
 }
 
-/** 首页副标：榜单来源 + 更新时间（对齐 myMusic 的「网易云音乐 · 1 分钟前更新」）。 */
-private fun chartSourceLabel(charts: List<com.xmgo.music.data.charts.Chart>): String {
-    if (charts.isEmpty()) return "暂无榜单内容"
-    val sources = charts.map { it.sourceId }.distinct().map(::chartSourceName)
-    return "${sources.joinToString(" + ")} · 刚刚更新"
+/** 首页副标：当前选中的榜单来源 + 更新时间（对齐 myMusic 的「网易云音乐 · 刚刚更新」）。 */
+private fun chartUpdatedLabel(updatedAt: Long): String {
+    if (updatedAt <= 0L) return "正在更新…"
+    val delta = System.currentTimeMillis() - updatedAt
+    return when {
+        delta < 60_000 -> "刚刚更新"
+        delta < 3_600_000 -> "${delta / 60_000} 分钟前更新"
+        delta < 86_400_000 -> "${delta / 3_600_000} 小时前更新"
+        else -> "已更新"
+    }
 }
 
 /**
@@ -185,8 +196,24 @@ fun HomeScreen(
     // 榜单（宿主直连公开榜单接口，歌曲仍走插件解析）
     val chartRepository: com.xmgo.music.data.charts.ChartRepository = getKoin().get()
     var charts by remember { mutableStateOf<List<com.xmgo.music.data.charts.Chart>>(emptyList()) }
+    var chartsUpdatedAt by remember { mutableStateOf(0L) }
     LaunchedEffect(Unit) {
         charts = runCatching { chartRepository.charts() }.getOrDefault(emptyList())
+        chartsUpdatedAt = System.currentTimeMillis()
+    }
+    // 榜单来源 chip：与参考项目一致，默认展示网易云榜单（飙升榜封面更鲜明），
+    // 用户手动点 chip 后按保存值生效；该来源无榜单时回退到第一个可用平台。
+    var chartSourceId by rememberSaveable { mutableStateOf<String?>(null) }
+    val effectiveChartSource = remember(chartSourceId, charts) {
+        val wanted = chartSourceId ?: "netease"
+        when {
+            charts.any { it.sourceId == wanted } -> wanted
+            charts.any { it.sourceId == "netease" } -> "netease"
+            else -> charts.firstOrNull()?.sourceId ?: "netease"
+        }
+    }
+    val visibleCharts = remember(charts, effectiveChartSource) {
+        charts.filter { it.sourceId == effectiveChartSource }
     }
 
     val playerState by playerController.ui.collectAsState()
@@ -267,7 +294,7 @@ fun HomeScreen(
                     Text(
                         // 副标写**榜单来源**（榜单是宿主内置直连网易云/QQ 的），
                         // 不是上面那排音源 chips 选中的推荐源 —— 写错会让人以为榜单来自那个源
-                        text = chartSourceLabel(charts),
+                        text = "${chartSourceName(effectiveChartSource)} · ${chartUpdatedLabel(chartsUpdatedAt)}",
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -360,8 +387,11 @@ fun HomeScreen(
                     content = content,
                     sourceId = primary.id,
                     plugins = plugins,
-                    selectedSourceId = primary.id,
-                    charts = charts,
+                    selectedSourceId = effectiveChartSource,
+                    charts = visibleCharts,
+                    chartSourceId = effectiveChartSource,
+                    chartSourceName = chartSourceName(effectiveChartSource),
+                    chartsUpdatedAt = chartsUpdatedAt,
                     playerState = playerState,
                     canLogin = pluginManager.hasCapability(primary.id, "login"),
                     onLogin = { showLogin = true },
@@ -371,7 +401,10 @@ fun HomeScreen(
                     onPlaySong = { index ->
                         staged.playAt(content.songs.take(DAILY_RECOMMEND_COUNT), index)
                     },
-                    onSelectSource = { id -> primarySource = id },
+                    onSelectSource = { id ->
+                        primarySource = id
+                        chartSourceId = id
+                    },
                     onOpenOnlinePlaylists = { onNavigateTo(Screen.OnlinePlaylists) },
                     onOpenChart = { chart ->
                         onNavigateToDetail("chart", chart.sourceId, chart.id, chart.name)
@@ -445,6 +478,9 @@ private fun HomeContentList(
     plugins: List<com.xmgo.music.plugin.model.InstalledPlugin>,
     selectedSourceId: String?,
     charts: List<com.xmgo.music.data.charts.Chart> = emptyList(),
+    chartSourceId: String = "netease",
+    chartSourceName: String = "网易云音乐",
+    chartsUpdatedAt: Long = 0L,
     playerState: PlayerController.UiState,
     canLogin: Boolean = false,
     onLogin: () -> Unit = {},
@@ -493,19 +529,143 @@ private fun HomeContentList(
         // 用 Material3 Expressive 的 HorizontalMultiBrowseCarousel —— 与 myMusic 一致的多宽度轮播：
         // 卡片随滑动改变宽度，文字按可见宽度淡出，窄条上不显示播放键。
         // 点封面直接进榜单次级列表页，不在首页铺榜单歌曲。
-        val carouselCharts = charts.filter { it.sourceId == "netease" }.take(CHART_CAROUSEL_COUNT)
-        val moreCharts = charts.filterNot { chart -> carouselCharts.any { it.id == chart.id } }
+        val carouselCharts = charts.take(CHART_CAROUSEL_COUNT)
+        val moreCharts = charts.drop(CHART_CAROUSEL_COUNT)
+        val featuredChart = charts.firstOrNull()
         if (carouselCharts.isNotEmpty()) {
             item(key = "chartcards") {
                 ChartCarousel(
                     charts = carouselCharts,
+                    providerName = chartSourceName,
                     onOpenChart = onOpenChart,
                     onPlayChart = { chart -> onPlayChart(chart, 0) }
                 )
             }
         }
 
-        // 3) 每日推荐：紧跟 banner 下方，只显示前 3 首（NO.1 大卡 + 2 行）
+        // 3) 主推榜单（第二模块 banner）：榜首大卡 + 后续 2 首 +「查看完整榜单」
+        if (featuredChart != null && featuredChart.songs.isNotEmpty()) {
+            item(key = "hdr_featured_chart") {
+                SectionHeader(
+                    title = featuredChart.name,
+                    trailing = {
+                        FilledTonalButton(
+                            onClick = { onPlayChart(featuredChart, 0) },
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.PlayArrow,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text("播放全部", modifier = Modifier.padding(start = 4.dp))
+                        }
+                    }
+                )
+            }
+            item(key = "chart_no1") {
+                FeaturedRankCard(song = featuredChart.songs.first(), onPlay = { onPlayChart(featuredChart, 0) })
+            }
+            val chartRest = featuredChart.songs.drop(1).take(2)
+            itemsIndexed(
+                chartRest,
+                key = { index, song -> "chartrow:${featuredChart.id}:${index}:${song.rawId}" }
+            ) { index, song ->
+                val mediaId = "${song.sourceId}:${song.rawId}"
+                SongActionsMenu(
+                    song = song,
+                    expanded = actionsSong == song,
+                    onDismiss = onDismissActions
+                ) {
+                    SongRow(
+                        title = song.name,
+                        artworkUrl = song.artworkUrl,
+                        subtitle = listOfNotNull(
+                            song.artists.joinToString(" / ").ifEmpty { null },
+                            song.album
+                        ).joinToString(" · "),
+                        isCurrent = playerState.current?.mediaId == mediaId,
+                        isPlaying = playerState.isPlaying && playerState.current?.mediaId == mediaId,
+                        index = index + 1,
+                        count = featuredChart.songs.size,
+                        rank = index + 2,
+                        onMoreClick = { onLongPressSong(song) },
+                        onClick = { onPlayChart(featuredChart, index + 1) }
+                    )
+                }
+            }
+            item(key = "chart_view_all") {
+                TextButton(
+                    onClick = { onOpenChart(featuredChart) },
+                    modifier = Modifier
+                        .padding(start = 4.dp)
+                        .heightIn(min = 44.dp)
+                ) {
+                    Text("查看完整榜单")
+                    Spacer(Modifier.width(6.dp))
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+        } else if (charts.isEmpty()) {
+            item(key = "charts_empty") {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 24.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = if (chartsUpdatedAt > 0L) "$chartSourceName 暂时没有榜单内容" else "榜单加载中…",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+
+        // 4) 更多榜单：Arch 形状封面的小卡网格，点卡片进对应榜单次级列表页
+        if (moreCharts.isNotEmpty()) {
+            item(key = "hdr_more_charts") {
+                SectionHeader(title = "更多榜单")
+            }
+            items(
+                moreCharts.chunked(2),
+                key = { chunk -> chunk.first().id }
+            ) { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    row.forEach { chart ->
+                        Box(modifier = Modifier.weight(1f)) {
+                            MoreChartCard(chart = chart, onClick = { onOpenChart(chart) })
+                        }
+                    }
+                    if (row.size == 1) Spacer(modifier = Modifier.weight(1f))
+                }
+            }
+        }
+
+        // 4) 推荐歌单（两列网格，页面更饱满）
+        if (content.playlists.isNotEmpty()) {
+            item(key = "hdr_推荐歌单") { SectionHeader("推荐歌单") }
+            items(
+                content.playlists.chunked(2),
+                key = { chunk -> chunk.first().id }
+            ) { chunk ->
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    chunk.forEach { playlist ->
+                        Box(modifier = Modifier.weight(1f)) {
+                            PlaylistCard(playlist) { onOpenPlaylist(playlist) }
+                        }
+                    }
+                    if (chunk.size == 1) Spacer(modifier = Modifier.weight(1f))
+                }
+            }
+        }
+
+        // 5) 每日推荐：只显示前 3 首（NO.1 大卡 + 2 行）
         if (dailySongs.isNotEmpty()) {
             item(key = "hdr_每日推荐") {
                 SectionHeader(
@@ -554,44 +714,6 @@ private fun HomeContentList(
                         onMoreClick = { onLongPressSong(song) },
                         onClick = { onPlaySong(index + 1) }
                     )
-                }
-            }
-        }
-
-        // 4) 更多榜单：Arch 形状封面的小卡网格，点卡片进对应榜单次级列表页
-        if (moreCharts.isNotEmpty()) {
-            item(key = "hdr_more_charts") {
-                SectionHeader(title = "更多榜单")
-            }
-            items(
-                moreCharts.chunked(2),
-                key = { chunk -> chunk.first().id }
-            ) { row ->
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    row.forEach { chart ->
-                        Box(modifier = Modifier.weight(1f)) {
-                            MoreChartCard(chart = chart, onClick = { onOpenChart(chart) })
-                        }
-                    }
-                    if (row.size == 1) Spacer(modifier = Modifier.weight(1f))
-                }
-            }
-        }
-
-        // 4) 推荐歌单（两列网格，页面更饱满）
-        if (content.playlists.isNotEmpty()) {
-            item(key = "hdr_推荐歌单") { SectionHeader("推荐歌单") }
-            items(
-                content.playlists.chunked(2),
-                key = { chunk -> chunk.first().id }
-            ) { chunk ->
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    chunk.forEach { playlist ->
-                        Box(modifier = Modifier.weight(1f)) {
-                            PlaylistCard(playlist) { onOpenPlaylist(playlist) }
-                        }
-                    }
-                    if (chunk.size == 1) Spacer(modifier = Modifier.weight(1f))
                 }
             }
         }
@@ -724,6 +846,7 @@ private fun PlaylistCard(playlist: OnlinePlaylist, modifier: Modifier = Modifier
 @Composable
 private fun ChartCarousel(
     charts: List<com.xmgo.music.data.charts.Chart>,
+    providerName: String = "",
     onOpenChart: (com.xmgo.music.data.charts.Chart) -> Unit,
     onPlayChart: (com.xmgo.music.data.charts.Chart) -> Unit
 ) {
@@ -740,6 +863,7 @@ private fun ChartCarousel(
     ) { index ->
         val chart = charts[index]
         val info = carouselItemDrawInfo
+        var coverFailed by remember(chart.coverUrl) { mutableStateOf(false) }
         // 只在布尔值翻转时失效组合；直接读 info.size 会让轮播滚动时每帧重组
         val showPlay by remember(info) { derivedStateOf { info.size > info.maxSize * 0.7f } }
         Box(
@@ -765,11 +889,12 @@ private fun ChartCarousel(
                     lineHeight = 56.sp,
                     fontWeight = FontWeight.Black
                 )
-                if (chart.coverUrl != null) {
+                if (chart.coverUrl != null && !coverFailed) {
                     AsyncImage(
                         model = chart.coverUrl,
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
+                        onError = { coverFailed = true },
                         modifier = Modifier.fillMaxSize()
                     )
                 }
@@ -809,10 +934,12 @@ private fun ChartCarousel(
                         overflow = TextOverflow.Ellipsis
                     )
                     // 对齐 myMusic：榜单副标是更新频率，没有热度数据时显示「刚刚更新」
-                    val detail = if (chart.hotCount > 0) {
-                        "${chart.hotCount / 10000} 万热度"
-                    } else {
-                        "刚刚更新"
+                    val detail = when {
+                        chart.sourceId == "soda" -> "每周四更新"
+                        chart.sourceId == "netease" -> "每天更新"
+                        chart.hotCount > 0 -> "${chart.hotCount / 10000} 万热度"
+                        providerName.isNotBlank() -> providerName
+                        else -> "刚刚更新"
                     }
                     if (detail.isNotBlank()) {
                         Text(
@@ -861,6 +988,7 @@ private fun MoreChartCard(
         key = chartAccentKey("chart", chart.id, chart.name)
     )
     val gradient = Brush.linearGradient(gradientColors)
+    var coverFailed by remember(chart.coverUrl) { mutableStateOf(false) }
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -873,20 +1001,14 @@ private fun MoreChartCard(
                 .clip(MaterialShapes.Arch.toShape())
                 .background(gradient)
         ) {
-            if (chart.coverUrl != null) {
+            // 封面图直接显示（和参考项目的 CoverBox 一样）；只有取不到图时才退回渐变 + 首字
+            if (chart.coverUrl != null && !coverFailed) {
                 AsyncImage(
                     model = chart.coverUrl,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
+                    onError = { coverFailed = true },
                     modifier = Modifier.fillMaxSize()
-                )
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .drawWithCache {
-                            val brush = Brush.linearGradient(gradientColors)
-                            onDrawBehind { drawRect(brush = brush, blendMode = BlendMode.Screen) }
-                        }
                 )
             } else {
                 Text(

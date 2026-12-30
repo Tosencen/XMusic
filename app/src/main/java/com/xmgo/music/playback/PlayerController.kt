@@ -82,6 +82,10 @@ class PlayerController(
     private val _speed = MutableStateFlow(1.0f)
     val speed: StateFlow<Float> = _speed.asStateFlow()
 
+    /** 当前播放音质（standard / exhigh / lossless / hires）。 */
+    private val _quality = MutableStateFlow(PlaybackQuality.current)
+    val quality: StateFlow<String> = _quality.asStateFlow()
+
     /** 伴唱状态：人声比例（100 原唱 / 30 导唱 / 0 伴奏）与升降调（半音）。 */
     private val _karaoke = MutableStateFlow(KaraokeUiState())
     val karaoke: StateFlow<KaraokeUiState> = _karaoke.asStateFlow()
@@ -542,6 +546,32 @@ class PlayerController(
         applyPlaybackParams()
         scope.launch {
             context.dataStore.edit { it[floatPreferencesKey(KEY_SPEED)] = speed }
+        }
+    }
+
+    /**
+     * 切换播放音质：重解析当前曲目并从当前进度续播。
+     * 只对在线插件曲目生效；本地/网盘曲目保持原样。
+     */
+    fun setQuality(quality: String) {
+        if (quality == _quality.value) return
+        PlaybackQuality.current = quality
+        _quality.value = quality
+        scope.launch {
+            val c = controller ?: return@launch
+            val item = c.currentMediaItem ?: return@launch
+            val song = SongStore.get(item.mediaId) ?: return@launch
+            val wasPlaying = c.isPlaying
+            val position = c.currentPosition.coerceAtLeast(0)
+            val index = c.currentMediaItemIndex
+            runCatching { pluginManager.invalidateStream(song.sourceId, song.rawId) }
+            val newItem = runCatching { song.toMediaItem(cachedMusicStore) }.getOrNull() ?: return@launch
+            c.replaceMediaItem(index, newItem)
+            c.seekTo(index, position)
+            c.prepare()
+            if (wasPlaying) c.play()
+            syncFromPlayer()
+            persist()
         }
     }
 

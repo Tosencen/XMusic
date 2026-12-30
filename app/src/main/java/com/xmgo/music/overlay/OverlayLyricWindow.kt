@@ -67,6 +67,8 @@ object OverlayLyricWindow {
     }
 
     @Volatile private var wanted = false
+    /** 全屏 K 歌等场景临时隐藏（不改用户开关），退出后恢复。 */
+    @Volatile private var suppressed = false
     @Volatile private var frame: Frame = Frame()
     @Volatile private var style: OverlayStyle = OverlayStyle()
     @Volatile private var actions: Actions? = null
@@ -99,6 +101,13 @@ object OverlayLyricWindow {
     }
 
     fun isWanted(): Boolean = wanted
+
+    fun setSuppressed(ctx: Context, on: Boolean) {
+        if (suppressed == on) return
+        suppressed = on
+        val live = instance
+        if (live != null) main.post(live::applyWanted) else if (!on && wanted) attach(ctx)
+    }
 
     fun setActions(a: Actions?) {
         actions = a
@@ -158,7 +167,7 @@ object OverlayLyricWindow {
         private var dragging = false
 
         fun applyWanted() {
-            if (wanted && canDraw(app)) show() else hide()
+            if (wanted && !suppressed && canDraw(app)) show() else hide()
         }
 
         private fun show() {

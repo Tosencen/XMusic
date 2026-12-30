@@ -51,7 +51,14 @@ import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
-// import androidx.compose.material.icons.rounded.Speed // 倍速/睡眠定时暂时下线
+import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.HighQuality
+import androidx.compose.material.icons.rounded.RadioButtonUnchecked
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.RadioButton
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -106,6 +113,7 @@ import com.xmgo.music.lyrics.LrcParser
 import com.xmgo.music.lyrics.LyricLine
 import com.xmgo.music.lyrics.LyricsRepository
 import com.xmgo.music.playback.PlayerController
+import com.xmgo.music.playback.PlaybackQuality
 import kotlin.math.roundToInt
 import com.xmgo.music.presentation.shared_components.FluidBackground
 import com.xmgo.music.presentation.theme.PlayerTheme
@@ -213,12 +221,32 @@ private fun PlayerScreenContent(onNavigateUp: () -> Unit) {
     var showLyrics by remember { mutableStateOf(false) }
     var showQueue by remember { mutableStateOf(false) }
     var showKaraoke by remember { mutableStateOf(false) }
-    // var showPlaybackSettings by remember { mutableStateOf(false) } // 倍速/睡眠定时暂时下线
+    var showPlaybackSettings by remember { mutableStateOf(false) }
+    var showQuality by remember { mutableStateOf(false) }
+    var showMoreMenu by remember { mutableStateOf(false) }
+    val quality by playerController.quality.collectAsState()
+    val providerName = remember(mediaId) {
+        when (mediaId?.substringBefore(':')) {
+            "netease" -> "网易云音乐"
+            "qq" -> "QQ音乐"
+            "soda" -> "汽水音乐"
+            "kugou" -> "酷狗音乐"
+            "kuwo" -> "酷我音乐"
+            "migu" -> "咪咕音乐"
+            "apple" -> "Apple Music"
+            "bilibili" -> "哔哩哔哩"
+            "lx" -> "落雪音源"
+            null -> ""
+            else -> mediaId.substringBefore(':')
+        }
+    }
 
     BackHandler(onBack = {
         when {
             showKaraoke -> showKaraoke = false
             showQueue -> showQueue = false
+            showQuality -> showQuality = false
+            showPlaybackSettings -> showPlaybackSettings = false
             showLyrics -> showLyrics = false
             else -> onNavigateUp()
         }
@@ -289,6 +317,8 @@ private fun PlayerScreenContent(onNavigateUp: () -> Unit) {
                         artwork = state.current?.mediaMetadata?.artworkUri,
                         title = state.current?.mediaMetadata?.title?.toString() ?: "未在播放",
                         artist = state.current?.mediaMetadata?.artist?.toString() ?: "",
+                        songKey = state.current?.mediaId.orEmpty(),
+                        playing = state.isPlaying,
                         onOpenLyrics = {},
                         modifier = Modifier.weight(1f)
                     )
@@ -318,6 +348,8 @@ private fun PlayerScreenContent(onNavigateUp: () -> Unit) {
                         artwork = state.current?.mediaMetadata?.artworkUri,
                         title = state.current?.mediaMetadata?.title?.toString() ?: "未在播放",
                         artist = state.current?.mediaMetadata?.artist?.toString() ?: "",
+                        songKey = state.current?.mediaId.orEmpty(),
+                        playing = state.isPlaying,
                         onOpenLyrics = { showLyrics = true }
                     )
                 } else {
@@ -331,6 +363,132 @@ private fun PlayerScreenContent(onNavigateUp: () -> Unit) {
                             onSeek = { position -> playerController.seekTo(position) },
                             playerController = playerController,
                             modifier = Modifier.fillMaxSize()
+                        )
+                    }
+                }
+            }
+            // 顶部栏（对齐参考项目）：音源 + 当前音质 pill，右侧「更多」菜单
+            Row(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(Color.Black.copy(alpha = 0.35f))
+                        .clickable { showQuality = true }
+                        .padding(horizontal = 12.dp, vertical = 7.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.HighQuality,
+                        contentDescription = null,
+                        tint = Color.White.copy(alpha = 0.85f),
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = listOf(providerName, PlaybackQuality.labelOf(quality))
+                            .filter { it.isNotBlank() }.joinToString(" · "),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Spacer(Modifier.weight(1f))
+                Box {
+                    IconButton(
+                        onClick = { showMoreMenu = true },
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(Color.Black.copy(alpha = 0.35f))
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.MoreVert,
+                            contentDescription = "更多操作",
+                            tint = Color.White
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = showMoreMenu,
+                        onDismissRequest = { showMoreMenu = false }
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("播放音质（${PlaybackQuality.labelOf(quality)}）") },
+                            leadingIcon = { Icon(Icons.Rounded.HighQuality, null) },
+                            onClick = {
+                                showMoreMenu = false
+                                showQuality = true
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("播放设置（倍速 / 睡眠定时）") },
+                            leadingIcon = { Icon(Icons.Rounded.Speed, null) },
+                            onClick = {
+                                showMoreMenu = false
+                                showPlaybackSettings = true
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text(if (showLyrics) "显示封面" else "全屏歌词") },
+                            leadingIcon = { Icon(Icons.Rounded.Lyrics, null) },
+                            onClick = {
+                                showMoreMenu = false
+                                showLyrics = !showLyrics
+                            }
+                        )
+                        if (currentSong != null) {
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        when {
+                                            isCached -> "已缓存到本机"
+                                            isCaching -> "正在缓存…"
+                                            else -> "缓存到本机"
+                                        }
+                                    )
+                                },
+                                leadingIcon = { Icon(Icons.Rounded.Download, null) },
+                                onClick = {
+                                    showMoreMenu = false
+                                    if (!isCached && !isCaching) {
+                                        cachedMusicStore.cacheAsync(currentSong)
+                                    }
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text(if (isFavorite) "取消收藏" else "收藏") },
+                                leadingIcon = {
+                                    Icon(
+                                        if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                        null
+                                    )
+                                },
+                                onClick = {
+                                    showMoreMenu = false
+                                    scope.launch { favoritesStore.setFavorite(currentSong, !isFavorite) }
+                                }
+                            )
+                        }
+                        DropdownMenuItem(
+                            text = { Text("K 歌伴唱") },
+                            leadingIcon = { Icon(Icons.Rounded.Mic, null) },
+                            onClick = {
+                                showMoreMenu = false
+                                showKaraoke = true
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("播放队列（${state.queue.size} 首）") },
+                            leadingIcon = { Icon(Icons.Rounded.QueueMusic, null) },
+                            onClick = {
+                                showMoreMenu = false
+                                showQueue = true
+                            }
                         )
                     }
                 }
@@ -641,13 +799,118 @@ private fun PlayerScreenContent(onNavigateUp: () -> Unit) {
         )
     }
 
-    // 倍速/睡眠定时暂时下线
-    // if (showPlaybackSettings) {
-    //     PlaybackSettingsSheet(
-    //         playerController = playerController,
-    //         onDismiss = { showPlaybackSettings = false }
-    //     )
-    // }
+    if (showPlaybackSettings) {
+        PlaybackSettingsSheet(
+            playerController = playerController,
+            onDismiss = { showPlaybackSettings = false }
+        )
+    }
+
+    if (showQuality) {
+        QualitySheet(
+            title = mediaTitle,
+            artist = mediaArtist,
+            providerName = providerName,
+            current = quality,
+            onSelect = { value ->
+                playerController.setQuality(value)
+                showQuality = false
+            },
+            onDismiss = { showQuality = false }
+        )
+    }
+}
+
+/** 播放音质选择面板：对齐参考项目的「播放音质」页，列出四个档位并标注当前。 */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun QualitySheet(
+    title: String?,
+    artist: String?,
+    providerName: String,
+    current: String,
+    onSelect: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 32.dp)
+        ) {
+            Text(
+                text = "播放音质",
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            if (!title.isNullOrBlank()) {
+                Text(
+                    text = listOfNotNull(title, artist).joinToString(" · "),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 4.dp)
+                )
+            }
+            Spacer(Modifier.height(16.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                PlaybackQuality.options.forEach { option ->
+                    val selected = option.value == current
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(
+                                if (selected) MaterialTheme.colorScheme.secondaryContainer
+                                else MaterialTheme.colorScheme.surfaceContainer
+                            )
+                            .clickable { onSelect(option.value) }
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = if (selected) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+                            contentDescription = null,
+                            tint = if (selected) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                text = option.label,
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = option.hint,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        if (selected) {
+                            Text(
+                                text = "当前",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            Text(
+                text = "音质由当前音源（${providerName.ifBlank { "在线音源" }}）提供：无损 / Hi-Res 需要平台账号支持，取不到时会自动回退到可用档位。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -828,6 +1091,8 @@ private fun PlayerCoverPane(
     artwork: Any?,
     title: String,
     artist: String,
+    songKey: String,
+    playing: Boolean,
     onOpenLyrics: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -838,27 +1103,15 @@ private fun PlayerCoverPane(
                 .align(Alignment.CenterHorizontally)
                 .fillMaxWidth(0.78f)
                 .aspectRatio(1f)
-                .shadow(24.dp, RoundedCornerShape(20.dp))
-                .clip(RoundedCornerShape(20.dp))
-                .background(Color.White.copy(alpha = 0.10f))
-                .clickable(onClick = onOpenLyrics),
-            contentAlignment = Alignment.Center
+                .clickable(onClick = onOpenLyrics)
         ) {
-            if (artwork != null) {
-                AsyncImage(
-                    model = artwork,
-                    contentDescription = "封面",
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
-            } else {
-                Icon(
-                    imageVector = Icons.Rounded.MusicNote,
-                    contentDescription = null,
-                    tint = Color.White.copy(alpha = 0.5f),
-                    modifier = Modifier.size(72.dp)
-                )
-            }
+            DynamicCoverStage(
+                artwork = artwork,
+                title = title,
+                songKey = songKey.ifBlank { title },
+                playing = playing,
+                modifier = Modifier.fillMaxSize()
+            )
         }
         Spacer(modifier = Modifier.height(16.dp))
         Text(

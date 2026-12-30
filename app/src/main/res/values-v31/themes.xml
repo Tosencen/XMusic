@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 应用默认深色：Android 12+ 的系统启动屏默认取系统浅色（白色），
+         冷启动/重建时会先闪一帧白底启动屏。固定为深色主题底色，
+         与 values/themes.xml 的 windowBackground 一致；主题就绪后由 Theme.kt 同步刷新真实 surface。 -->
+    <style name="Theme.XMusic" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#121212</item>
+        <item name="android:windowSplashScreenBackground">#121212</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@mipmap/ic_launcher</item>
+    </style>
+</resources>

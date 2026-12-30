@@ -42,7 +42,7 @@ interface MusicSourceProvider {
     /** 歌手详情（artistDetails）。 */
     suspend fun artistDetails(id: String): OnlineCollection
 
-    suspend fun resolveStream(song: Song): StreamInfo
+    suspend fun resolveStream(song: Song, quality: String? = null): StreamInfo
 
     suspend fun lyrics(song: Song): Lyrics?
 }

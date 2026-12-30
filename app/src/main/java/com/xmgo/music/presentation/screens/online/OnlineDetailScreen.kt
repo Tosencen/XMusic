@@ -468,14 +468,6 @@ private fun CollectionHeader(
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize()
                     )
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .drawWithCache {
-                                val brush = Brush.linearGradient(coverGradient)
-                                onDrawBehind { drawRect(brush = brush, blendMode = BlendMode.Screen) }
-                            }
-                    )
                 } else {
                     Icon(
                         imageVector = Icons.Rounded.MusicNote,

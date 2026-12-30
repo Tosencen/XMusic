@@ -9,7 +9,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.Explore
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.PlaylistPlay
+import androidx.compose.material.icons.rounded.TravelExplore
 import androidx.compose.material.icons.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.TrendingUp
@@ -37,10 +40,10 @@ val TabRootScreens: List<Screen> = listOf(
 private data class TabItem(val screen: Screen, val label: String, val icon: ImageVector)
 
 private val TabItems = listOf(
-    TabItem(Screen.Home, "推荐", Icons.Rounded.TrendingUp),
-    TabItem(Screen.OnlinePlaylists, "歌单", Icons.Rounded.QueueMusic),
-    TabItem(Screen.Search, "搜索", Icons.Rounded.Search),
-    TabItem(Screen.Library, "我的", Icons.Rounded.LibraryMusic)
+    TabItem(Screen.Home, "推荐", Icons.Rounded.Explore),
+    TabItem(Screen.OnlinePlaylists, "歌单", Icons.Rounded.PlaylistPlay),
+    TabItem(Screen.Search, "搜索", Icons.Rounded.TravelExplore),
+    TabItem(Screen.Library, "我的", Icons.Rounded.Person)
 )
 
 /** tab 的稳定 id（与 TabItems 顺序一致，用于 AnimatedBottomNav 的选中态）。 */

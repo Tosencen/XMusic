@@ -66,14 +66,14 @@ fun CloudWebLoginSheet(
                                         CloudSourceManager.onLoggedIn(type, it.nickname, it.refreshToken)
                                         done = true
                                         Toast.makeText(context, "已登录${type.displayName}", Toast.LENGTH_SHORT).show()
-                                        scope.launch { CloudScanManager.scanRoot() }
+                                        CloudScanManager.scanRootAsync()
                                         onSuccess()
                                     }
                                     .onFailure {
                                         CloudSourceManager.onLoggedIn(type, null, token)
                                         done = true
                                         Toast.makeText(context, "已登录${type.displayName}", Toast.LENGTH_SHORT).show()
-                                        scope.launch { CloudScanManager.scanRoot() }
+                                        CloudScanManager.scanRootAsync()
                                         onSuccess()
                                     }
                             } else {

@@ -46,7 +46,8 @@ object AliDriveApi {
         accessToken: String,
         driveId: String,
         parentFileId: String = "root",
-        limit: Int = 100
+        limit: Int = 100,
+        maxPages: Int = 50
     ): Result<List<CloudFile>> = withContext(Dispatchers.IO) {
         runCatching {
             val out = mutableListOf<CloudFile>()
@@ -87,7 +88,7 @@ object AliDriveApi {
                     marker = json.optString("next_marker")
                     pages++
                 }
-            } while (marker.isNotEmpty() && pages < 50) // 上限 5000 条，防死循环
+            } while (marker.isNotEmpty() && pages < maxPages)
             Log.i(TAG, "listFiles[$parentFileId]: ${out.size} items in $pages page(s)")
             out
         }.onFailure { Log.w(TAG, "listFiles failed: $it") }
