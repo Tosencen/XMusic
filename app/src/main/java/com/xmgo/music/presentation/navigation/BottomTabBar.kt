@@ -11,11 +11,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material.icons.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.TravelExplore
 import androidx.compose.material.icons.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.TrendingUp
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -41,7 +39,7 @@ private data class TabItem(val screen: Screen, val label: String, val icon: Imag
 
 private val TabItems = listOf(
     TabItem(Screen.Home, "推荐", Icons.Rounded.Explore),
-    TabItem(Screen.OnlinePlaylists, "歌单", Icons.Rounded.PlaylistPlay),
+    TabItem(Screen.OnlinePlaylists, "歌单", Icons.Rounded.QueueMusic),
     TabItem(Screen.Search, "搜索", Icons.Rounded.TravelExplore),
     TabItem(Screen.Library, "我的", Icons.Rounded.Person)
 )
