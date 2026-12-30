@@ -23,7 +23,6 @@ import com.xmgo.music.playback.CloudSourceManager
 import com.xmgo.music.playback.CloudSourceType
 import com.xmgo.music.playback.QrLogin
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
 /**
  * 网盘扫码登录弹层（生成式：QrLogin 调 passport 接口生成二维码，itxve 实证）：

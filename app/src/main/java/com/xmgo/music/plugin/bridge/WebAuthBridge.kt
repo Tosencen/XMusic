@@ -2,10 +2,8 @@ package com.xmgo.music.plugin.bridge
 
 import android.util.Log
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
-import kotlin.coroutines.resume
 
 /**
  * webAuth 桥：插件用离屏 WebView 跑扫码登录 / 风控探针脚本。

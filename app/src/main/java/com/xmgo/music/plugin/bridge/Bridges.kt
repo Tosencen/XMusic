@@ -1,8 +1,6 @@
 package com.xmgo.music.plugin.bridge
 
-import android.util.Log
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -13,8 +11,6 @@ import org.json.JSONObject
 import java.security.MessageDigest
 import java.util.Base64
 import java.util.concurrent.TimeUnit
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
 
 /**
  * http.request 桥：把 JS 侧 { url, method, headers, body } 变成 OkHttp 调用。

@@ -1,6 +1,5 @@
 package com.xmgo.music.plugin.model
 
-import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 /**

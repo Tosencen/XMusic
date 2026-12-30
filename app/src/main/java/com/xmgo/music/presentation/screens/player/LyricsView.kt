@@ -30,7 +30,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.unit.sp
-import com.xmgo.music.lyrics.LrcParser
 import com.xmgo.music.lyrics.LyricLine
 import kotlin.math.abs
 

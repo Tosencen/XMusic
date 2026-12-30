@@ -77,8 +77,6 @@ import com.xmgo.music.playback.PlayerController
 import com.xmgo.music.playback.SourceResolver
 import com.xmgo.music.playback.aggregateSongs
 import com.xmgo.music.plugin.PluginManager
-import com.xmgo.music.plugin.model.OnlineAlbum
-import com.xmgo.music.plugin.model.OnlineArtist
 import com.xmgo.music.plugin.model.Song
 import com.xmgo.music.presentation.shared_components.ResolvingIndicator
 import com.xmgo.music.presentation.shared_components.SongActionsMenu
@@ -99,11 +97,7 @@ import kotlinx.coroutines.launch
 import org.koin.compose.getKoin
 import androidx.compose.foundation.border
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material.icons.rounded.History
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.layout.heightIn
