@@ -8,7 +8,6 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -35,7 +34,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,13 +43,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
-import com.xmgo.music.R
 
 /** 分段列表行圆角：组外 16dp、组内 4dp，相邻行间隔 2dp。 */
 private val SegmentOuter = 16.dp
@@ -78,7 +74,7 @@ fun SongRow(
     isPlaying: Boolean = false,
     artworkUrl: String? = null,
     /**
-     * true = 忽略 [artworkUrl]，固定用应用自带默认封面（`R.drawable.default_cover`）。
+     * true = 忽略 [artworkUrl]，固定用应用自带默认封面（[DefaultCover]，主题色底）。
      * 本地这类源拿不到稳定封面（内嵌专辑图时有时无），统一一张比在图/占位符之间跳变更稳。
      */
     useDefaultCover: Boolean = false,
@@ -157,12 +153,7 @@ fun SongRow(
                 .clip(RoundedCornerShape(12.dp))
         ) {
             if (useDefaultCover) {
-                Image(
-                    painter = painterResource(R.drawable.default_cover),
-                    contentDescription = null,
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop
-                )
+                DefaultCover(modifier = Modifier.fillMaxSize())
             } else if (artworkUrl != null) {
                 val fallback = rememberVectorPainter(Icons.Rounded.MusicNote)
                 AsyncImage(
@@ -214,7 +205,6 @@ fun SongRow(
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Light,
                 color = if (isCurrent) content.copy(alpha = 0.8f)
                 else MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
