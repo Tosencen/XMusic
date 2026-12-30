@@ -14,7 +14,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalView
@@ -135,9 +134,11 @@ object AppThemePalette {
     var scheme: androidx.compose.material3.ColorScheme? = null
 }
 
+// 只保留 ExtraBold 一档：排版权重 SemiBold/ExtraBold 都会就近映射到它。
+// 原先还注册了 ExtraLight 配合 FontWeight.Light 使用，Light 已全部移除
+// （Nunito 下 Light 会落到 ExtraLight，就是"字太细"的根源），该字重随之废弃。
 val NunitoFontFamily = FontFamily(
-    Font(R.font.nunito_extrabold, FontWeight.ExtraBold, FontStyle.Normal),
-    Font(R.font.nunito_extralight, FontWeight.ExtraLight, FontStyle.Normal)
+    Font(R.font.nunito_extrabold, FontWeight.ExtraBold, FontStyle.Normal)
 )
 
 private fun TextStyle.withNunito(weight: FontWeight): TextStyle =

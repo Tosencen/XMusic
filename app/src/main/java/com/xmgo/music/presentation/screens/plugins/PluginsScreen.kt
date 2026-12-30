@@ -4,6 +4,7 @@ package com.xmgo.music.presentation.screens.plugins
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,14 +13,12 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.FileOpen
@@ -30,7 +29,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -50,6 +48,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -391,12 +390,11 @@ fun PluginsScreen(onNavigateUp: () -> Unit) {
             onDismissRequest = { settingsTarget = null },
             title = { Text(plugin.name) },
             text = {
-                Column {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
                         text = "v${plugin.manifest.version} · ${plugin.id}",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(bottom = 12.dp)
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     if (updateRel != null) {
                         OutlinedButton(
@@ -411,7 +409,7 @@ fun PluginsScreen(onNavigateUp: () -> Unit) {
                                 }
                             },
                             enabled = installingId == null,
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier.fillMaxWidth().pluginSection()
                         ) {
                             if (installingId == updateRel.source.id) {
                                 InlineLoadingIndicator(
@@ -424,14 +422,10 @@ fun PluginsScreen(onNavigateUp: () -> Unit) {
                                 Text("更新到 v${updateRel.version}")
                             }
                         }
-                        HorizontalDivider(
-                            modifier = Modifier.padding(vertical = 12.dp),
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
-                        )
                     }
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth().pluginSection()
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text("设为主音源", style = MaterialTheme.typography.bodyLarge)
@@ -449,16 +443,12 @@ fun PluginsScreen(onNavigateUp: () -> Unit) {
                         )
                     }
                     if (canLogin) {
-                        HorizontalDivider(
-                            modifier = Modifier.padding(vertical = 12.dp),
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
-                        )
                         OutlinedButton(
                             onClick = {
                                 settingsTarget = null
                                 loginTarget = plugin
                             },
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier.fillMaxWidth().pluginSection()
                         ) { Text("登录") }
                     }
                 }
@@ -534,6 +524,16 @@ fun PluginsScreen(onNavigateUp: () -> Unit) {
         )
     }
 }
+
+/**
+ * 插件详情弹窗的模块块：独立背景块 + 12dp 内边距，模块间靠 [Arrangement.spacedBy] 的
+ * 背景间隙切割（与设置页同一套规范），不用分割线。
+ */
+@Composable
+private fun Modifier.pluginSection(): Modifier = this
+    .clip(RoundedCornerShape(12.dp))
+    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f))
+    .padding(12.dp)
 
 @Composable
 private fun SectionTitle(text: String) {

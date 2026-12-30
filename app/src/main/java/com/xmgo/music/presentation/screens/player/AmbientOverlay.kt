@@ -84,7 +84,6 @@ fun AmbientOverlay(
                 text = clock,
                 color = Color.White.copy(alpha = 0.85f),
                 fontSize = 56.sp,
-                fontWeight = FontWeight.Light,
                 modifier = Modifier.align(Alignment.Start)
             )
             Spacer(Modifier.weight(1f))

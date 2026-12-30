@@ -3,7 +3,7 @@ package com.xmgo.music.presentation.screens.about
 import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,8 +30,9 @@ import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.PrivacyTip
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -57,6 +58,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.xmgo.music.R
 import com.xmgo.music.presentation.components.DisclaimerDialog
@@ -186,8 +188,10 @@ fun AboutScreen(
 
             Spacer(Modifier.height(20.dp))
             // 更新与条款
-            AboutCard {
+            AboutGroup {
                 AboutRow(
+                    topDp = 24.dp,
+                    bottomDp = 6.dp,
                     icon = Icons.Rounded.Refresh,
                     title = "检查更新",
                     subtitle = "从 GitHub 获取最新版本",
@@ -204,8 +208,9 @@ fun AboutScreen(
                     },
                     onClick = ::checkUpdate
                 )
-                AboutDivider()
                 AboutRow(
+                    topDp = 6.dp,
+                    bottomDp = 24.dp,
                     icon = Icons.Rounded.PrivacyTip,
                     title = "免责声明",
                     subtitle = "使用条款、版权与担保说明",
@@ -222,15 +227,16 @@ fun AboutScreen(
 
             Spacer(Modifier.height(12.dp))
             // 项目信息
-            AboutCard {
+            AboutGroup {
                 AboutRow(
+                    topDp = 24.dp,
+                    bottomDp = 6.dp,
                     icon = Icons.AutoMirrored.Rounded.OpenInNew,
                     title = "项目主页",
                     subtitle = "github.com/Tosencen/XMusic",
                     trailing = externalIcon(),
                     onClick = { openUrl(PROJECT_URL) }
                 )
-                AboutDivider()
                 AboutRow(
                     icon = Icons.Rounded.BugReport,
                     title = "问题反馈",
@@ -238,7 +244,6 @@ fun AboutScreen(
                     trailing = externalIcon(),
                     onClick = { openUrl(ISSUES_URL) }
                 )
-                AboutDivider()
                 AboutRow(
                     icon = Icons.Rounded.Code,
                     title = "开源许可",
@@ -246,8 +251,9 @@ fun AboutScreen(
                     trailing = externalIcon(),
                     onClick = { openUrl(LICENSE_URL) }
                 )
-                AboutDivider()
                 AboutRow(
+                    topDp = 6.dp,
+                    bottomDp = 24.dp,
                     icon = Icons.Rounded.Favorite,
                     title = "参考项目",
                     subtitle = "myMusic（AGPL-3.0）",
@@ -257,40 +263,48 @@ fun AboutScreen(
             }
 
             Spacer(Modifier.height(12.dp))
-            AboutCard {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.Top
+            AboutGroup {
+                Card(
+                    shape = RoundedCornerShape(24.dp),
+                    colors = CardDefaults.cardColors(
+                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
+                    ),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Box(
-                        contentAlignment = Alignment.Center,
+                    Row(
                         modifier = Modifier
-                            .size(36.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.secondaryContainer)
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.Top
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Info,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                    Spacer(Modifier.width(14.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "声明",
-                            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            text = "本应用仅用于个人学习与练习，不提供任何音乐内容。插件、账号与播放内容由用户自行配置并承担相应责任，完整条款见上方「免责声明」。",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.secondaryContainer)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Info,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        Spacer(Modifier.width(14.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "声明",
+                                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = "本应用仅用于个人学习与练习，不提供任何音乐内容。插件、账号与播放内容由用户自行配置并承担相应责任，完整条款见上方「免责声明」。",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
             }
@@ -314,22 +328,16 @@ fun AboutScreen(
     }
 }
 
+/**
+ * 模块分组：组内每行是独立背景块，块间 4dp 露底切割（与设置页 [com.xmgo.music.presentation.screens.settings.components.XmsSettingsItem]
+ * 同一套规范），不用分割线；首/中/末行的拼接圆角由 [AboutRow] 的 [topDp]/[bottomDp] 负责。
+ */
 @Composable
-private fun AboutCard(content: @Composable () -> Unit) {
+private fun AboutGroup(content: @Composable () -> Unit) {
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) { content() }
-}
-
-@Composable
-private fun AboutDivider() {
-    HorizontalDivider(
-        modifier = Modifier.padding(start = 66.dp, end = 16.dp),
-        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
-    )
 }
 
 @Composable
@@ -347,48 +355,64 @@ private fun AboutRow(
     icon: ImageVector,
     title: String,
     subtitle: String,
+    /** 拼接圆角：首条 24/6、中间 6/6、末条 6/24（见 [AboutGroup]）。 */
+    topDp: Dp = 6.dp,
+    bottomDp: Dp = 6.dp,
     trailing: @Composable () -> Unit,
     onClick: () -> Unit
 ) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 64.dp)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 10.dp)
+    Card(
+        onClick = onClick,
+        shape = RoundedCornerShape(
+            topStart = topDp,
+            topEnd = topDp,
+            bottomStart = bottomDp,
+            bottomEnd = bottomDp
+        ),
+        colors = CardDefaults.cardColors(
+            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
+        ),
+        modifier = Modifier.fillMaxWidth()
     ) {
-        Box(
-            contentAlignment = Alignment.Center,
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
-                .size(36.dp)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.secondaryContainer)
+                .fillMaxWidth()
+                .heightIn(min = 64.dp)
+                .padding(horizontal = 16.dp, vertical = 10.dp)
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                modifier = Modifier.size(20.dp)
-            )
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.secondaryContainer)
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+            Spacer(Modifier.width(14.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Spacer(Modifier.width(12.dp))
+            trailing()
         }
-        Spacer(Modifier.width(14.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Spacer(Modifier.height(2.dp))
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-        Spacer(Modifier.width(12.dp))
-        trailing()
     }
 }
