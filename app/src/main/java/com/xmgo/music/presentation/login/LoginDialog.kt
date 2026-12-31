@@ -1,5 +1,6 @@
 package com.xmgo.music.presentation.login
 
+import android.util.Log
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -81,12 +82,19 @@ fun LoginDialog(
         account = runCatching { pluginManager.accountInfo(pluginId) }.getOrNull()
     }
 
-    // 扫码轮询：1.5s 一次，success / expired 停止。
+    // 扫码轮询：1.5s 一次，success / expired / failed 停止。
+    // failed 是 ABI 标准状态（插件借它带 message，如汽水扫码后转短信验证），
+    // 异常也不能静默吞掉——否则界面永远停在「请扫码」，用户以为扫了没反应。
     LaunchedEffect(challenge?.id) {
         val id = challenge?.id ?: return@LaunchedEffect
         while (isActive) {
             delay(1500)
-            val next = runCatching { pluginManager.pollLogin(pluginId, id) }.getOrNull() ?: break
+            val polled = runCatching { pluginManager.pollLogin(pluginId, id) }
+            val next = polled.getOrNull()
+            if (next == null) {
+                error = polled.exceptionOrNull()?.message ?: "登录状态查询失败"
+                break
+            }
             // poll 返回不带 qrContent，保留 begin 的值
             challenge = next.copy(
                 qrContent = next.qrContent.ifBlank { challenge?.qrContent.orEmpty() }
@@ -98,6 +106,10 @@ fun LoginDialog(
                     break
                 }
                 "expired" -> break
+                "failed" -> {
+                    error = next.message.ifBlank { "扫码登录失败" }
+                    break
+                }
             }
         }
     }
@@ -322,8 +334,17 @@ private fun QrPanel(
             )
 
             else -> {
-                val expired = challenge!!.status == "expired"
-                if (expired) {
+                val status = challenge!!.status
+                val failed = status == "failed"
+                if (failed) {
+                    // 插件带 message 的失败（如汽水扫码后转短信验证）：停轮询，给出下一步指引，
+                    // 返回入口用底部已有的「返回登录方式」
+                    Text(
+                        text = error ?: "扫码登录失败",
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                } else if (status == "expired") {
                     Text(
                         text = "二维码已过期",
                         color = MaterialTheme.colorScheme.error,
@@ -332,9 +353,9 @@ private fun QrPanel(
                     )
                     FilledTonalButton(onClick = onRetry) { Text("刷新二维码") }
                 } else {
-                    QrCode(content = challenge!!.qrContent, size = 220.dp)
+                    QrCode(content = challenge.qrContent, size = 220.dp)
                     Text(
-                        text = when (challenge.status) {
+                        text = when (status) {
                             "scanned" -> "已扫码，请在手机上确认"
                             "success" -> "登录成功"
                             else -> "请使用${pluginName} App 扫码"
