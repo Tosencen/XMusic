@@ -74,12 +74,15 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.xmgo.music.data.datastore.toSongOrNull
 import com.xmgo.music.lyrics.LrcParser
 import com.xmgo.music.lyrics.LyricLine
 import com.xmgo.music.playback.KaraokeRuntime
 import com.xmgo.music.playback.KaraokeScoreState
 import com.xmgo.music.playback.KaraokeScorer
+import com.xmgo.music.playback.OfflineReference
 import com.xmgo.music.playback.PlayerController
+import com.xmgo.music.playback.ReferenceNote
 import com.xmgo.music.playback.ReferencePitchState
 import com.xmgo.music.playback.ReferencePitchTracker
 import com.xmgo.music.playback.referenceNoteAt
@@ -89,6 +92,7 @@ import kotlin.math.floor
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import org.koin.mp.KoinPlatform
 
 private val VOCAL_OPTIONS = listOf(100 to "原唱", 30 to "导唱", 0 to "伴奏")
 
@@ -148,6 +152,18 @@ fun KaraokeStage(
     }
     val scoreState by KaraokeScorer.state.collectAsState()
     val referenceState by ReferencePitchTracker.state.collectAsState()
+    // 离线整轨参考音（整首歌时间轴、含未来音符）：进入页面触发一次分析，磁盘有缓存则秒出；
+    // 就绪前音准线继续用实时旁路（只有已唱部分）兜底。
+    val offlineReference = remember { KoinPlatform.getKoin().get<OfflineReference>() }
+    val offlineAll by offlineReference.state.collectAsState()
+    val currentMediaId = ui.current?.mediaId
+    val offlineNotes: List<ReferenceNote> = currentMediaId?.let { offlineAll[it] }.orEmpty()
+    LaunchedEffect(currentMediaId) {
+        val item = ui.current ?: return@LaunchedEffect
+        if (currentMediaId != null) {
+            offlineReference.ensure(currentMediaId, item.toSongOrNull())
+        }
+    }
     var showResult by remember { mutableStateOf(false) }
 
     val highlighter = MaterialTheme.colorScheme.primary
@@ -200,16 +216,18 @@ fun KaraokeStage(
                 ScoreRing(score = scoreState.score, running = scoreState.running)
             }
 
-            // 音准线：参考音横条（过去暗/未来亮）+ 唱准染主色 + 话筒轨迹，播放头在左侧 30%
+            // 音准线：参考音横条（过去暗/未来亮）+ 唱准染主色 + 话筒轨迹，播放头在左侧 30%，
+            // 横条铺满全屏宽度；offline 就绪后右侧（播放头之后）画的是真·未来音符
             PitchLane(
                 state = scoreState,
                 reference = referenceState,
+                offline = offlineNotes,
                 positionMs = positionMs,
                 keyShift = karaoke.keyShift,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(132.dp)
-                    .padding(horizontal = 20.dp, vertical = 4.dp)
+                    .padding(vertical = 4.dp)
             )
 
             // KTV 双行歌词：只显示当前句和下一句
@@ -630,33 +648,49 @@ private fun micTrailColor(primary: Color, tertiary: Color): Color {
 }
 
 /**
- * 音准线：对齐参考项目的层次与布局。
+ * 音准线：对齐参考项目的层次与布局，横条铺满全屏宽度。
  *
  * 横轴是歌曲时间，播放头固定在左侧 30%；纵轴是八度 C 格线，
  * 音高范围取参考音（已含升降调）的 5%–95% 分位外扩 2 个半音、至少一个八度且只扩不缩。
- * 参考音是横条（播放头左侧 alpha 0.30、右侧 0.45），只有相对参考音唱准（±35 音分）
- * 的片段才染主色，话筒轨迹用与唱准色区分的 tertiary/冷色；升降调与八度折叠都作用到轨迹。
+ * 参考音横条随时间从右往左走，过播放头（竖线）变亮：已过 alpha 0.30、待唱 alpha 0.80。
+ * [offline] 是离线整轨分析结果（歌曲时间轴、含未来音符），非空时整条时间轴都用它；
+ * 为空则退回实时旁路（只有已过部分，换算到歌曲时间轴）。
+ * 只有相对参考音唱准（±35 音分）的片段才染主色，话筒轨迹用与唱准色区分的 tertiary/冷色；
+ * 升降调与八度折叠都作用到轨迹。
  */
 @Composable
 private fun PitchLane(
     state: KaraokeScoreState,
     reference: ReferencePitchState,
+    offline: List<ReferenceNote>,
     positionMs: Long,
     keyShift: Int,
     modifier: Modifier = Modifier
 ) {
     val trail = state.trail
     val times = state.trailTimes
-    val refNotes = reference.notes
+    val realtimeNotes = reference.notes
     val onSurface = MaterialTheme.colorScheme.onSurface
     val primary = MaterialTheme.colorScheme.primary
     val trailColor = micTrailColor(primary, MaterialTheme.colorScheme.tertiary)
     val okColor = Color(0xFF7CE0A3)
 
+    // 实时旁路的时刻是墙上时钟，先换算到歌曲时间轴；离线结果本来就是歌曲时间轴
+    val nowWall = SystemClock.elapsedRealtime()
+    val realtimeSong = remember(realtimeNotes, positionMs, nowWall) {
+        realtimeNotes.map {
+            it.copy(
+                startAtMs = positionMs - (nowWall - it.startAtMs),
+                endAtMs = positionMs - (nowWall - it.endAtMs)
+            )
+        }
+    }
+    val songRef = if (offline.isNotEmpty()) offline else realtimeSong
+
     // 音高范围随参考音单调扩展；升降调变化时重新起算
     var range by remember(keyShift) { mutableStateOf((52 + keyShift)..(76 + keyShift)) }
-    LaunchedEffect(refNotes, keyShift) {
-        val sorted = refNotes.map { it.pitch + keyShift }.sorted()
+    LaunchedEffect(songRef, keyShift) {
+        val sorted = songRef.map { it.pitch + keyShift }.sorted()
         if (sorted.size < 4) return@LaunchedEffect
         val p5 = sorted[(sorted.size * 0.05).toInt().coerceIn(0, sorted.lastIndex)]
         val p95 = sorted[(sorted.size * 0.95).toInt().coerceIn(0, sorted.lastIndex)]
@@ -684,8 +718,7 @@ private fun PitchLane(
                 fontWeight = FontWeight.SemiBold,
                 color = Color.White.copy(alpha = 0.6f)
             )
-            val nowWall = SystemClock.elapsedRealtime()
-            val refNow = referenceNoteAt(refNotes, nowWall - MIC_LATENCY_MS)
+            val refNow = referenceNoteAt(songRef, positionMs - MIC_LATENCY_MS)
             val cur = state.midi
             val target = refNow?.let { it.pitch + keyShift }
             val centsToRef = if (cur != null && target != null) {
@@ -693,7 +726,7 @@ private fun PitchLane(
             } else null
             val inTune = centsToRef != null && abs(centsToRef) <= TOLERANCE_CENTS
             val status = when {
-                refNotes.isEmpty() -> "等待原唱参考音…"
+                songRef.isEmpty() -> "等待原唱参考音…"
                 centsToRef == null -> "参考音就绪 · 跟唱试试"
                 inTune -> "${state.note ?: ""}  音准很稳"
                 centsToRef > 0 -> "${state.note ?: ""}  偏高 +$centsToRef¢"
@@ -715,7 +748,6 @@ private fun PitchLane(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
-                .clip(RoundedCornerShape(18.dp))
                 .background(onSurface.copy(alpha = 0.06f))
         ) {
             val w = size.width
@@ -748,11 +780,11 @@ private fun PitchLane(
                 c += 12
             }
 
-            // 参考音横条：播放头左侧（已过）暗、右侧（待唱）亮。
-            // 实时提取只能拿到已过部分，所以「已过」这档给足对比度，否则横条几乎看不见。
-            for (note in refNotes) {
-                val s = toSong(note.startAtMs)
-                val e = toSong(note.endAtMs)
+            // 参考音横条：随歌曲时间从右往左走，过播放头（竖线）变亮——
+            // 已过 alpha 0.30（已唱区还有话筒轨迹，别抢戏）、待唱 alpha 0.80（未来音符要一眼看见）。
+            for (note in songRef) {
+                val s = note.startAtMs
+                val e = note.endAtMs
                 if (e < start || s > end) continue
                 val y = yOf(note.midi + keyShift.toFloat()) - bar / 2
                 val x0 = xOf(s)
@@ -770,7 +802,7 @@ private fun PitchLane(
                     val from = maxOf(x0, playhead)
                     val future = x1 - from
                     if (future > 0f) drawRoundRect(
-                        color = onSurface.copy(alpha = 0.45f),
+                        color = onSurface.copy(alpha = 0.80f),
                         topLeft = Offset(from, y),
                         size = Size(future, bar),
                         cornerRadius = radius
@@ -799,7 +831,7 @@ private fun PitchLane(
                     pen = false
                     continue
                 }
-                val ref = referenceNoteAt(refNotes, at - MIC_LATENCY_MS)
+                val ref = referenceNoteAt(songRef, ts)
                 val target = ref?.let { it.pitch + keyShift } ?: (lo + span / 2f)
                 val folded = foldOctave(m, target)
                 val x = xOf(ts)
