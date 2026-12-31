@@ -67,6 +67,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import com.xmgo.music.data.datastore.rememberChartSource
 import com.xmgo.music.data.datastore.rememberPrimarySource
 import com.xmgo.music.data.cache.CachedMusicStore
 import com.xmgo.music.playback.PlayerController
@@ -182,9 +183,10 @@ fun HomeScreen(
     }
     // 榜单来源 chip：与参考项目一致，默认展示网易云榜单（飙升榜封面更鲜明），
     // 用户手动点 chip 后按保存值生效；该来源无榜单时回退到第一个可用平台。
-    var chartSourceId by rememberSaveable { mutableStateOf<String?>(null) }
+    // DataStore 持久化：底栏切 tab 走 backStack.clear() 整栈重建，rememberSaveable 会丢。
+    var chartSourceId by rememberChartSource()
     val effectiveChartSource = remember(chartSourceId, charts) {
-        val wanted = chartSourceId ?: "netease"
+        val wanted = chartSourceId.ifEmpty { "netease" }
         when {
             charts.any { it.sourceId == wanted } -> wanted
             charts.any { it.sourceId == "netease" } -> "netease"

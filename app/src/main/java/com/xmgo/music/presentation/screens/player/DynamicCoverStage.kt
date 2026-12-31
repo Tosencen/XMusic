@@ -6,9 +6,6 @@ import androidx.collection.FloatFloatPair
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.animate
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
@@ -26,11 +23,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Path
@@ -46,7 +41,6 @@ import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.Text
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.graphics.shapes.Cubic
 import androidx.graphics.shapes.Morph
@@ -64,7 +58,6 @@ import kotlin.math.sqrt
  * - 播放时从圆角方形形变到按歌曲 key 稳定的异形花瓣，暂停时缓慢退回圆角方形；
  * - 外轮廓 40 秒一圈旋转，画面本身保持正向（只旋转 DstOut 遮罩），
  *   暂停时转回最近的直角；
- * - 后面垫一层放大模糊的同图光晕，播放时缓慢呼吸；
  * - 换歌时新图加载完成后盖在旧图上淡入，不闪空白帧；
  * - 系统「移除动画」开启时降级为静态方形封面。
  */
@@ -106,55 +99,7 @@ fun DynamicCoverStage(
         }
     }
 
-    // 播放时缓慢呼吸的光晕（无假节拍：只做低频慢包络，不伪造跟拍）
-    val breathe by rememberInfiniteTransition(label = "coverHalo").animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(2_800)),
-        label = "breathe"
-    )
-    val haloScale = if (playing && !reduceMotion) 1.32f + 0.06f * breathe else 1.3f
-    val haloAlpha = if (playing && !reduceMotion) 0.48f + 0.1f * breathe else 0.36f
-
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
-        // 光晕层：同图放大模糊，画在封面边界外，父布局不裁剪
-        if (artwork != null) {
-            AsyncImage(
-                model = artwork,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer {
-                        scaleX = haloScale
-                        scaleY = haloScale
-                        alpha = haloAlpha
-                    }
-                    .blur(36.dp)
-                    // GPU blur 的边缘是钳制的（不羽化），放大 1.3 后矩形硬边会横穿屏幕
-                    // （实测在屏幕中段 y≈1408 全宽硬切，标题被切成一半亮一半黑）。
-                    // 参考 myMusic 的光晕（圆形裁边 + 四周透明），这里用 DstIn 径向遮罩
-                    // 把四边羽化到全透明：遮罩在缩放层内，跟着光晕一起放大。
-                    .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
-                    .drawWithCache {
-                        val radius = size.minDimension / 2f
-                        onDrawWithContent {
-                            drawContent()
-                            drawRect(
-                                brush = Brush.radialGradient(
-                                    colorStops = arrayOf(
-                                        0.5f to Color.White,
-                                        1f to Color.Transparent,
-                                    ),
-                                    center = center,
-                                    radius = radius,
-                                ),
-                                blendMode = BlendMode.DstIn,
-                            )
-                        }
-                    }
-            )
-        }
         // 封面层：离屏合成 + DstOut 擦掉形状外像素，只旋转外轮廓遮罩
         Box(
             Modifier

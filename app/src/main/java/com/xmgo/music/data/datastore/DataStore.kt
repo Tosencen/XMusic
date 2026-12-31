@@ -28,6 +28,8 @@ data object PreferencesKeys {
     val USE_SYSTEM_FONT = booleanPreferencesKey("use_system_font")
     val MONET_COVER = booleanPreferencesKey("monet_cover")
     val PRIMARY_SOURCE = stringPreferencesKey("primary_source")
+    /** 首页榜单来源插件 id；空 = 默认网易云。底栏切 tab 会整栈重建，存 DataStore 而非 rememberSaveable。 */
+    val CHART_SOURCE = stringPreferencesKey("chart_source")
     val PLUGIN_SETUP_ACK = booleanPreferencesKey("plugin_setup_ack")
     // 悬浮歌词（与 OverlayLyricManager.KEY_* 保持一致）
     val OVERLAY_LYRIC_ENABLED = booleanPreferencesKey("overlay_lyric_enabled")
@@ -74,6 +76,11 @@ fun rememberMonetCover() =
 @Composable
 fun rememberPrimarySource() =
     rememberPreference(key = PreferencesKeys.PRIMARY_SOURCE, defaultValue = "")
+
+/** 首页榜单来源插件 id；空串 = 默认网易云。底栏切 tab 整栈重建会丢 rememberSaveable，故存 DataStore。 */
+@Composable
+fun rememberChartSource() =
+    rememberPreference(key = PreferencesKeys.CHART_SOURCE, defaultValue = "")
 
 /** 首启音源配置弹窗是否已处理（选「只用本地」或装好插件后不再弹，对齐 qplayer PluginSetupState）。 */
 @Composable
