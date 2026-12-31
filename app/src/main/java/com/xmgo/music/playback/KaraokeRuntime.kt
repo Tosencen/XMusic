@@ -29,6 +29,7 @@ object KaraokeRuntime {
     val reduction: Float
         get() = 1f - vocalPercent.coerceIn(0, 100) / 100f
 
+    @UnstableApi
     val processor: AudioProcessor = VocalReductionProcessor { reduction }
 
     /** 半音 → 播放器 pitch 倍率（速度不变）。 */
@@ -61,7 +62,7 @@ class VocalReductionProcessor(
         return inputAudioFormat
     }
 
-    override fun isActive(): Boolean = true
+    // isActive() 继承 BaseAudioProcessor：configure 后即为 true，整条播放链常驻（含原唱模式下的参考音采样）
 
     override fun queueInput(inputBuffer: ByteBuffer) {
         val size = inputBuffer.remaining()

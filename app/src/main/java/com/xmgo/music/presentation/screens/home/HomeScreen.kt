@@ -155,7 +155,7 @@ fun HomeScreen(
 
     // 跨页面返回命中缓存则直接展示，避免每次都重新 home()
     val homeStore: HomeContentStore = getKoin().get()
-    val cached = homeStore.cache.value
+    val cached by homeStore.cache.collectAsState()
 
     var homeContent by remember { mutableStateOf<HomeContent?>(cached.content) }
     var loading by remember { mutableStateOf(cached.content == null) }

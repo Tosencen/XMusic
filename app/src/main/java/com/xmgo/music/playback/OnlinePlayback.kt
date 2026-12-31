@@ -1,6 +1,7 @@
 package com.xmgo.music.playback
 
 import android.net.Uri
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import com.xmgo.music.data.cache.CachedMusicStore
@@ -23,6 +24,7 @@ import kotlinx.coroutines.sync.withPermit
  * 在线歌 → 可播放 MediaItem（已缓存直接用本地文件，否则 resolveStream 取流地址）。
  * mediaId 约定为 sourceId:rawId，与歌词查询保持一致。
  */
+@androidx.annotation.OptIn(UnstableApi::class)
 suspend fun Song.toMediaItem(
     cache: CachedMusicStore? = null
 ): MediaItem {

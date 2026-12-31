@@ -1,6 +1,5 @@
 package com.xmgo.music.presentation.login
 
-import android.util.Log
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box

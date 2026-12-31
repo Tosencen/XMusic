@@ -1,5 +1,7 @@
 package com.xmgo.music.lyrics
 
+import java.util.Locale
+
 /** 一行歌词：时间轴 + 原文 + 可选翻译。 */
 data class LyricLine(
     val timeMs: Long,
@@ -164,7 +166,7 @@ object LrcParser {
         val m = totalSec / 60
         val sec = totalSec % 60
         val frac = ms % 1000
-        return String.format("[%02d:%02d.%02d]", m, sec, frac / 10)
+        return String.format(Locale.ROOT, "[%02d:%02d.%02d]", m, sec, frac / 10)
     }
 
     /**

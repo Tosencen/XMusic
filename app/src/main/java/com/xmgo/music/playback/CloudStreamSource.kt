@@ -52,6 +52,7 @@ object CloudStream {
 }
 
 /** 网盘曲目 → 可播放 MediaItem（URI 是占位符，真链路由 [CloudResolvingDataSource] 播放时换）。 */
+@androidx.annotation.OptIn(UnstableApi::class)
 fun CloudTrack.toMediaItem(): MediaItem {
     val mediaId = CloudStream.mediaIdOf(this)
     /*

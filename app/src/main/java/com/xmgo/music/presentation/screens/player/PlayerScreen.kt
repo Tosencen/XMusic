@@ -330,33 +330,34 @@ private fun PlayerScreenContent(onNavigateUp: () -> Unit) {
                         )
                     }
                 }
-            } else
-            AnimatedContent(
-                targetState = showLyrics,
-                transitionSpec = { fadeIn() togetherWith fadeOut() },
-                label = "playerCenter"
-            ) { asLyrics ->
-                if (!asLyrics) {
-                    PlayerCoverPane(
-                        artwork = state.current?.mediaMetadata?.artworkUri,
-                        title = state.current?.mediaMetadata?.title?.toString() ?: "未在播放",
-                        artist = state.current?.mediaMetadata?.artist?.toString() ?: "",
-                        songKey = state.current?.mediaId.orEmpty(),
-                        playing = state.isPlaying,
-                        onOpenLyrics = { showLyrics = true }
-                    )
-                } else {
-                    Box(modifier = Modifier.fillMaxSize()) {
-                        // 歌词模式：整屏歌词（顶部不显示歌名）。
-                        // 左下角封面切换/右下角收起按钮在 AnimatedContent 外常驻，见下方
-                        LyricsPane(
-                            lyrics = lyrics,
-                            loading = lyricsLoading,
-                            halfViewport = boxMaxHeight / 2,
-                            onSeek = { position -> playerController.seekTo(position) },
-                            playerController = playerController,
-                            modifier = Modifier.fillMaxSize()
+            } else {
+                AnimatedContent(
+                    targetState = showLyrics,
+                    transitionSpec = { fadeIn() togetherWith fadeOut() },
+                    label = "playerCenter"
+                ) { asLyrics ->
+                    if (!asLyrics) {
+                        PlayerCoverPane(
+                            artwork = state.current?.mediaMetadata?.artworkUri,
+                            title = state.current?.mediaMetadata?.title?.toString() ?: "未在播放",
+                            artist = state.current?.mediaMetadata?.artist?.toString() ?: "",
+                            songKey = state.current?.mediaId.orEmpty(),
+                            playing = state.isPlaying,
+                            onOpenLyrics = { showLyrics = true }
                         )
+                    } else {
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            // 歌词模式：整屏歌词（顶部不显示歌名）。
+                            // 左下角封面切换/右下角收起按钮在 AnimatedContent 外常驻，见下方
+                            LyricsPane(
+                                lyrics = lyrics,
+                                loading = lyricsLoading,
+                                halfViewport = boxMaxHeight / 2,
+                                onSeek = { position -> playerController.seekTo(position) },
+                                playerController = playerController,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
                     }
                 }
             }

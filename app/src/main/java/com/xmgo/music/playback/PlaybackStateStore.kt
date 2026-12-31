@@ -1,6 +1,7 @@
 package com.xmgo.music.playback
 
 import android.content.Context
+import androidx.media3.common.util.UnstableApi
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -79,6 +80,7 @@ class PlaybackStateStore(private val context: Context) {
                 ?.takeIf { it != C.TIME_UNSET && it > 0 } ?: 0
         )
 
+        @androidx.annotation.OptIn(UnstableApi::class)
         fun PersistedItem.toMediaItem(): MediaItem {
             // 重启后进程内的 SongStore 是空的，懒解析（PluginResolvingDataSource）
             // 要按 mediaId 找回 Song 才能调 resolveStream，这里从持久化元数据重建登记

@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.xmgo.music.data.datastore.dataStore
@@ -113,6 +114,7 @@ class PlayerController(
     private val mainExecutor = Executor { it.run() }
 
     private val playerListener = object : Player.Listener {
+        @androidx.annotation.OptIn(UnstableApi::class)
         override fun onAudioSessionIdChanged(audioSessionId: Int) {
             equalizerController.attach(audioSessionId)
         }
@@ -196,6 +198,7 @@ class PlayerController(
     }
 
     /** 幂等连接。首次连接后恢复上次队列与进度。 */
+    @androidx.annotation.OptIn(UnstableApi::class)
     fun connect() {
         if (controller != null || future != null) return
         val token = SessionToken(context, ComponentName(context, PlayerService::class.java))

@@ -227,9 +227,10 @@ class PluginRuntime(
     /** 调用插件 handler（如 searchSongs），返回其 Promise  resolve 的值（JSON 字符串）。 */
     fun invokeHandler(name: String, argsJson: String): CompletableFuture<String> {
         if (disposed) {
-            return CompletableFuture.failedFuture(
-                IllegalStateException("plugin ${manifest.id} runtime disposed")
-            )
+            // CompletableFuture.failedFuture 需要 API 31，minSdk 26 下用 completeExceptionally 等价实现
+            return CompletableFuture<String>().apply {
+                completeExceptionally(IllegalStateException("plugin ${manifest.id} runtime disposed"))
+            }
         }
         val future = CompletableFuture<String>()
         val token = InvokeToken()
