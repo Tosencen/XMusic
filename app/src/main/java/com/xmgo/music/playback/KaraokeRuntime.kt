@@ -1,5 +1,6 @@
 package com.xmgo.music.playback
 
+import android.os.SystemClock
 import androidx.media3.common.C
 import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.audio.BaseAudioProcessor
@@ -46,6 +47,7 @@ class VocalReductionProcessor(
 
     private var channelCount = 2
     private var encoding = C.ENCODING_PCM_16BIT
+    private var sampleRate = 48_000
 
     override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
         if (inputAudioFormat.encoding != C.ENCODING_PCM_16BIT &&
@@ -55,6 +57,7 @@ class VocalReductionProcessor(
         }
         channelCount = inputAudioFormat.channelCount
         encoding = inputAudioFormat.encoding
+        sampleRate = inputAudioFormat.sampleRate
         return inputAudioFormat
     }
 
@@ -63,6 +66,8 @@ class VocalReductionProcessor(
     override fun queueInput(inputBuffer: ByteBuffer) {
         val size = inputBuffer.remaining()
         if (size == 0) return
+        // 先旁路采中置单声道作参考音（无论是否消人声都要采：原唱模式下也需要参考音横条）
+        tapReference(inputBuffer.duplicate(), size)
         val out = replaceOutputBuffer(size)
         val k = reduction().coerceIn(0f, 1f)
         if (channelCount < 2 || k <= 0f) {
@@ -103,5 +108,46 @@ class VocalReductionProcessor(
             if (inputBuffer.hasRemaining()) out.put(inputBuffer)
         }
         out.flip()
+    }
+
+    /**
+     * 旁路采样播放 PCM 的中置声道 (L+R)/2 并降采样到 12kHz。
+     * 主唱通常混在中间，比直接对整段立体声做 YIN 更容易锁住旋律而不是伴奏。
+     * 用 duplicate 读取，不影响正常输出；分析本身在 [ReferencePitchTracker] 的后台线程。
+     */
+    private fun tapReference(view: ByteBuffer, size: Int) {
+        if (!ReferencePitchTracker.enabled) return
+        val ch = channelCount
+        val isFloat = encoding == C.ENCODING_PCM_FLOAT
+        val frameBytes = (if (isFloat) 4 else 2) * ch
+        val frames = size / frameBytes
+        val step = (sampleRate + ReferencePitchTracker.TARGET_RATE / 2) /
+            ReferencePitchTracker.TARGET_RATE
+        if (frames < step) return
+        val mono = FloatArray(frames / step)
+        view.order(ByteOrder.LITTLE_ENDIAN)
+        var o = 0
+        var i = 0
+        while (i + step <= frames) {
+            var acc = 0f
+            repeat(step) {
+                val center = if (isFloat) {
+                    val l = view.float
+                    val r = if (ch >= 2) view.float else l
+                    (l + r) * 0.5f
+                } else {
+                    val l = view.short.toInt()
+                    val r = if (ch >= 2) view.short.toInt() else l
+                    (l + r) * 0.5f / 32768f
+                }
+                acc += center
+                for (c in 2 until ch) {
+                    if (isFloat) view.float else view.short
+                }
+            }
+            mono[o++] = acc / step
+            i += step
+        }
+        if (o > 0) ReferencePitchTracker.feed(mono.copyOf(o), SystemClock.elapsedRealtime())
     }
 }

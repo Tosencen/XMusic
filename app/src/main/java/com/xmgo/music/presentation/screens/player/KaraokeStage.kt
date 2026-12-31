@@ -57,6 +57,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
@@ -64,6 +65,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -78,6 +80,9 @@ import com.xmgo.music.playback.KaraokeRuntime
 import com.xmgo.music.playback.KaraokeScoreState
 import com.xmgo.music.playback.KaraokeScorer
 import com.xmgo.music.playback.PlayerController
+import com.xmgo.music.playback.ReferencePitchState
+import com.xmgo.music.playback.ReferencePitchTracker
+import com.xmgo.music.playback.referenceNoteAt
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -135,9 +140,14 @@ fun KaraokeStage(
     // K 歌演唱期间临时隐藏悬浮歌词，避免悬浮窗挡住歌词与底部按钮
     DisposableEffect(Unit) {
         com.xmgo.music.overlay.OverlayLyricWindow.setSuppressed(context, true)
-        onDispose { com.xmgo.music.overlay.OverlayLyricWindow.setSuppressed(context, false) }
+        ReferencePitchTracker.setEnabled(true)
+        onDispose {
+            com.xmgo.music.overlay.OverlayLyricWindow.setSuppressed(context, false)
+            ReferencePitchTracker.setEnabled(false)
+        }
     }
     val scoreState by KaraokeScorer.state.collectAsState()
+    val referenceState by ReferencePitchTracker.state.collectAsState()
     var showResult by remember { mutableStateOf(false) }
 
     val highlighter = MaterialTheme.colorScheme.primary
@@ -190,9 +200,10 @@ fun KaraokeStage(
                 ScoreRing(score = scoreState.score, running = scoreState.running)
             }
 
-            // 音准线：参考项目同款时间轴横滚（播放头在左侧 30%）、八度折叠、唱准染主色
+            // 音准线：参考音横条（过去暗/未来亮）+ 唱准染主色 + 话筒轨迹，播放头在左侧 30%
             PitchLane(
                 state = scoreState,
+                reference = referenceState,
                 positionMs = positionMs,
                 keyShift = karaoke.keyShift,
                 modifier = Modifier
@@ -296,75 +307,69 @@ fun KaraokeStage(
                 }
             }
 
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(6.dp))
 
-            // 跟唱评分卡：有权限显示电平 + 音名 + 指标；没权限提供开启按钮
-            Column(
+            // 跟唱评分条：电平 + 音名 + 指标压成一行，少占高度
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 20.dp)
-                    .clip(RoundedCornerShape(20.dp))
+                    .clip(RoundedCornerShape(16.dp))
                     .background(Color.White.copy(alpha = 0.06f))
-                    .padding(horizontal = 14.dp, vertical = 10.dp)
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 if (micGranted) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Rounded.Mic,
-                            contentDescription = null,
-                            tint = highlighter,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        LinearProgressIndicator(
-                            progress = { scoreState.level },
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(6.dp)
-                                .clip(RoundedCornerShape(3.dp)),
-                            color = highlighter,
-                            trackColor = Color.White.copy(alpha = 0.15f)
-                        )
-                        Spacer(Modifier.width(10.dp))
-                        Text(
-                            text = scoreState.note ?: "--",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = Color.White,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        ScoreMetric("跟唱占比", "${scoreState.coverage}%")
-                        ScoreMetric("音高稳定", "${scoreState.stablePercent}%")
-                        ScoreMetric("当前得分", scoreState.score.toString())
-                    }
+                    Icon(
+                        imageVector = Icons.Rounded.Mic,
+                        contentDescription = null,
+                        tint = highlighter,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    LinearProgressIndicator(
+                        progress = { scoreState.level },
+                        modifier = Modifier
+                            .width(64.dp)
+                            .height(5.dp)
+                            .clip(RoundedCornerShape(3.dp)),
+                        color = highlighter,
+                        trackColor = Color.White.copy(alpha = 0.15f)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = scoreState.note ?: "--",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(Modifier.weight(1f))
+                    CompactScore(value = "${scoreState.coverage}%", label = "跟唱")
+                    Spacer(Modifier.width(12.dp))
+                    CompactScore(value = "${scoreState.stablePercent}%", label = "稳定")
+                    Spacer(Modifier.width(12.dp))
+                    CompactScore(value = scoreState.score.toString(), label = "得分")
                 } else {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Rounded.MicOff,
-                            contentDescription = null,
-                            tint = Color.White.copy(alpha = 0.6f),
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = "开启麦克风即可跟唱打分",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color.White.copy(alpha = 0.7f),
-                            modifier = Modifier.weight(1f)
-                        )
-                        TextButton(onClick = { micLauncher.launch(Manifest.permission.RECORD_AUDIO) }) {
-                            Text("开启打分", color = highlighter)
-                        }
+                    Icon(
+                        imageVector = Icons.Rounded.MicOff,
+                        contentDescription = null,
+                        tint = Color.White.copy(alpha = 0.6f),
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = "开启麦克风即可跟唱打分",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color.White.copy(alpha = 0.7f),
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(onClick = { micLauncher.launch(Manifest.permission.RECORD_AUDIO) }) {
+                        Text("开启打分", color = highlighter)
                     }
                 }
             }
 
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(8.dp))
 
             // 主工具栏：重唱 / 播放暂停 / 下一首 / 结束演唱
             Row(
@@ -383,7 +388,7 @@ fun KaraokeStage(
                 )
                 FilledIconButton(
                     onClick = { playerController.togglePlayPause() },
-                    modifier = Modifier.size(64.dp),
+                    modifier = Modifier.size(60.dp),
                     colors = IconButtonDefaults.filledIconButtonColors(
                         containerColor = highlighter,
                         contentColor = Color.Black
@@ -392,7 +397,7 @@ fun KaraokeStage(
                     Icon(
                         imageVector = if (ui.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                         contentDescription = if (ui.isPlaying) "暂停" else "播放",
-                        modifier = Modifier.size(34.dp)
+                        modifier = Modifier.size(32.dp)
                     )
                 }
                 ToolButton(
@@ -407,90 +412,90 @@ fun KaraokeStage(
                 )
             }
 
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(4.dp))
 
-            // 伴唱（人声比例）：原唱 / 导唱 / 伴奏
-            Row(
+            // 伴唱 + 升降调并成一行（窄屏自动换行），比上下两排省一截高度
+            FlowRow(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 20.dp),
-                verticalAlignment = Alignment.CenterVertically
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 Text(
                     text = "伴唱",
                     style = MaterialTheme.typography.labelLarge,
-                    color = highlighter
+                    color = highlighter,
+                    modifier = Modifier.align(Alignment.CenterVertically)
                 )
-                Spacer(Modifier.width(10.dp))
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    VOCAL_OPTIONS.forEach { (percent, label) ->
-                        FilterChip(
-                            selected = karaoke.vocalPercent == percent,
-                            onClick = { playerController.setKaraokeVocalPercent(percent) },
-                            label = { Text(label) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                labelColor = Color.White.copy(alpha = 0.8f),
-                                selectedContainerColor = highlighter,
-                                selectedLabelColor = Color.Black
-                            )
+                VOCAL_OPTIONS.forEach { (percent, label) ->
+                    FilterChip(
+                        selected = karaoke.vocalPercent == percent,
+                        onClick = { playerController.setKaraokeVocalPercent(percent) },
+                        label = { Text(label, style = MaterialTheme.typography.labelMedium) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            labelColor = Color.White.copy(alpha = 0.8f),
+                            selectedContainerColor = highlighter,
+                            selectedLabelColor = Color.Black
+                        ),
+                        modifier = Modifier.align(Alignment.CenterVertically)
+                    )
+                }
+                // 整组一起排，避免 FlowRow 换行时把「升降调」和箭头拆开
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.align(Alignment.CenterVertically)
+                ) {
+                    Text(
+                        text = "升降调",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = highlighter
+                    )
+                    Text(
+                        text = if (karaoke.keyShift == 0) "原调" else {
+                            val n = karaoke.keyShift
+                            "${if (n > 0) "+$n" else "$n"} 半音"
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Color.White.copy(alpha = 0.85f),
+                        modifier = Modifier.padding(start = 6.dp)
+                    )
+                    IconButton(
+                        onClick = { playerController.setKaraokeKey(karaoke.keyShift - 1) },
+                        enabled = karaoke.keyShift > -KaraokeRuntime.KEY_RANGE,
+                        modifier = Modifier.size(34.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.KeyboardArrowDown,
+                            contentDescription = "降调",
+                            tint = if (karaoke.keyShift > -KaraokeRuntime.KEY_RANGE) Color.White
+                            else Color.White.copy(alpha = 0.3f),
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
+                    IconButton(
+                        onClick = { playerController.setKaraokeKey(karaoke.keyShift + 1) },
+                        enabled = karaoke.keyShift < KaraokeRuntime.KEY_RANGE,
+                        modifier = Modifier.size(34.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.KeyboardArrowUp,
+                            contentDescription = "升调",
+                            tint = if (karaoke.keyShift < KaraokeRuntime.KEY_RANGE) Color.White
+                            else Color.White.copy(alpha = 0.3f),
+                            modifier = Modifier.size(24.dp)
                         )
                     }
                 }
             }
 
-            // 升降调
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "升降调",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = highlighter
-                )
-                Spacer(Modifier.width(10.dp))
-                Text(
-                    text = if (karaoke.keyShift == 0) "原调" else {
-                        val n = karaoke.keyShift
-                        "${if (n > 0) "+$n" else "$n"} 半音"
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = Color.White.copy(alpha = 0.85f),
-                    modifier = Modifier.weight(1f)
-                )
-                IconButton(
-                    onClick = { playerController.setKaraokeKey(karaoke.keyShift - 1) },
-                    enabled = karaoke.keyShift > -KaraokeRuntime.KEY_RANGE
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.KeyboardArrowDown,
-                        contentDescription = "降调",
-                        tint = if (karaoke.keyShift > -KaraokeRuntime.KEY_RANGE) Color.White
-                        else Color.White.copy(alpha = 0.3f),
-                        modifier = Modifier.size(32.dp)
-                    )
-                }
-                IconButton(
-                    onClick = { playerController.setKaraokeKey(karaoke.keyShift + 1) },
-                    enabled = karaoke.keyShift < KaraokeRuntime.KEY_RANGE
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.KeyboardArrowUp,
-                        contentDescription = "升调",
-                        tint = if (karaoke.keyShift < KaraokeRuntime.KEY_RANGE) Color.White
-                        else Color.White.copy(alpha = 0.3f),
-                        modifier = Modifier.size(32.dp)
-                    )
-                }
-            }
-
             Text(
-                text = "伴奏来自实时消人声（立体声歌曲有效），换歌后升降调回到原调。评分依据跟唱时长与音高稳定度，不是逐音比对。",
+                text = "伴奏来自实时消人声，评分依据跟唱时长与音高稳定度。",
                 style = MaterialTheme.typography.bodySmall,
                 color = Color.White.copy(alpha = 0.4f),
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)
             )
         }
     }
@@ -604,40 +609,55 @@ private fun KtvLine(
 /** 音准线时间窗（对齐参考项目）：播放头在左侧 30%，左侧 1.5s 已唱、右侧 3.5s 待唱。 */
 private const val LANE_PAST_MS = 1_500L
 private const val LANE_FUTURE_MS = 3_500L
+private const val TOLERANCE_CENTS = 35f
+/** AudioTrack 缓冲 + 跟唱反应延迟补偿，让话筒轨迹与参考音对齐到同一歌曲时刻。 */
+private const val MIC_LATENCY_MS = 120L
+private const val HIT_BAR_MS = 24L
 
-/** 把唱的音高挪到离 [target] 最近的那个八度：男声唱女声歌低八度也画在音域内。 */
+/** 把唱的音高挪到离 [target] 最近的那个八度：男声唱女声歌低八度也画在参考音旁边。 */
 private fun foldOctave(midi: Float, target: Float): Float =
     midi + 12f * ((target - midi) / 12f).roundToInt()
 
+/** 主题 tertiary 与 primary 太接近时（如莫奈取色都是橙色），轨迹改用冷色以区分唱准高亮。 */
+private fun micTrailColor(primary: Color, tertiary: Color): Color {
+    val h1 = FloatArray(3)
+    val h2 = FloatArray(3)
+    android.graphics.Color.colorToHSV(primary.toArgb(), h1)
+    android.graphics.Color.colorToHSV(tertiary.toArgb(), h2)
+    var dh = abs(h1[0] - h2[0])
+    if (dh > 180f) dh = 360f - dh
+    return if (h1[1] > 0.25f && h2[1] > 0.25f && dh < 35f) Color(0xFF67D8FF) else tertiary
+}
+
 /**
- * 音准线：参考项目同款时间轴横滚布局。
+ * 音准线：对齐参考项目的层次与布局。
  *
- * 横轴是歌曲时间，播放头固定在左侧 30%；纵轴是半音格线（只画八度的 C），
- * 音高范围取已唱音高的 5%–95% 分位外扩 2 个半音、至少一个八度且只扩不缩（不抖动）。
- * 话筒轨迹按采样时刻落在歌曲时间轴上，唱准（±35 音分）的片段染主色，
- * 并做八度折叠与升降调平移，避免倍频跳变画成锯齿。
+ * 横轴是歌曲时间，播放头固定在左侧 30%；纵轴是八度 C 格线，
+ * 音高范围取参考音（已含升降调）的 5%–95% 分位外扩 2 个半音、至少一个八度且只扩不缩。
+ * 参考音是横条（播放头左侧 alpha 0.30、右侧 0.45），只有相对参考音唱准（±35 音分）
+ * 的片段才染主色，话筒轨迹用与唱准色区分的 tertiary/冷色；升降调与八度折叠都作用到轨迹。
  */
 @Composable
 private fun PitchLane(
     state: KaraokeScoreState,
+    reference: ReferencePitchState,
     positionMs: Long,
     keyShift: Int,
     modifier: Modifier = Modifier
 ) {
     val trail = state.trail
     val times = state.trailTimes
-    val cur = state.midi
-    val cents = state.cents
-    val inTune = cents != null && abs(cents) <= 35
+    val refNotes = reference.notes
+    val onSurface = MaterialTheme.colorScheme.onSurface
     val primary = MaterialTheme.colorScheme.primary
-    val trailColor = MaterialTheme.colorScheme.tertiary
+    val trailColor = micTrailColor(primary, MaterialTheme.colorScheme.tertiary)
     val okColor = Color(0xFF7CE0A3)
 
-    // 音高范围随已唱音高单调扩展：首帧给默认 52..76，之后只在超出时外扩，避免每帧抖动
-    var range by remember { mutableStateOf(52..76) }
-    LaunchedEffect(trail) {
-        val sorted = trail.filter { !it.isNaN() }.sorted()
-        if (sorted.size < 8) return@LaunchedEffect
+    // 音高范围随参考音单调扩展；升降调变化时重新起算
+    var range by remember(keyShift) { mutableStateOf((52 + keyShift)..(76 + keyShift)) }
+    LaunchedEffect(refNotes, keyShift) {
+        val sorted = refNotes.map { it.pitch + keyShift }.sorted()
+        if (sorted.size < 4) return@LaunchedEffect
         val p5 = sorted[(sorted.size * 0.05).toInt().coerceIn(0, sorted.lastIndex)]
         val p95 = sorted[(sorted.size * 0.95).toInt().coerceIn(0, sorted.lastIndex)]
         var lo = minOf(range.first, floor(p5 - 2f).toInt())
@@ -664,18 +684,27 @@ private fun PitchLane(
                 fontWeight = FontWeight.SemiBold,
                 color = Color.White.copy(alpha = 0.6f)
             )
+            val nowWall = SystemClock.elapsedRealtime()
+            val refNow = referenceNoteAt(refNotes, nowWall - MIC_LATENCY_MS)
+            val cur = state.midi
+            val target = refNow?.let { it.pitch + keyShift }
+            val centsToRef = if (cur != null && target != null) {
+                ((foldOctave(cur, target) - target) * 100f).roundToInt()
+            } else null
+            val inTune = centsToRef != null && abs(centsToRef) <= TOLERANCE_CENTS
             val status = when {
-                cur == null -> "等待人声…"
+                refNotes.isEmpty() -> "等待原唱参考音…"
+                centsToRef == null -> "参考音就绪 · 跟唱试试"
                 inTune -> "${state.note ?: ""}  音准很稳"
-                cents!! > 0 -> "${state.note ?: ""}  偏高 +${cents}¢"
-                else -> "${state.note ?: ""}  偏低 ${cents}¢"
+                centsToRef > 0 -> "${state.note ?: ""}  偏高 +$centsToRef¢"
+                else -> "${state.note ?: ""}  偏低 $centsToRef¢"
             }
             Text(
                 text = status,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = when {
-                    cur == null -> Color.White.copy(alpha = 0.55f)
+                    centsToRef == null -> Color.White.copy(alpha = 0.55f)
                     inTune -> okColor
                     else -> Color.White.copy(alpha = 0.8f)
                 }
@@ -687,28 +716,31 @@ private fun PitchLane(
                 .fillMaxWidth()
                 .weight(1f)
                 .clip(RoundedCornerShape(18.dp))
-                .background(Color.White.copy(alpha = 0.06f))
+                .background(onSurface.copy(alpha = 0.06f))
         ) {
             val w = size.width
             val h = size.height
             val start = positionMs - LANE_PAST_MS
             val end = positionMs + LANE_FUTURE_MS
             val xOf = { ms: Long -> (ms - start).toFloat() / (end - start) * w }
-            val lo = range.first + keyShift
+            val lo = range.first.toFloat()
             val span = (range.last - range.first).toFloat()
             val pad = 10.dp.toPx()
             val yOf = { midi: Float ->
                 (pad + (1f - (midi - lo) / span) * (h - pad * 2)).coerceIn(pad, h - pad)
             }
+            val bar = ((h - pad * 2) / span * 0.72f).coerceIn(5.dp.toPx(), 12.dp.toPx())
+            val radius = CornerRadius(bar / 2)
             val playhead = xOf(positionMs)
-            val centerMidi = lo + span / 2f
+            val nowWall = SystemClock.elapsedRealtime()
+            val toSong = { atMs: Long -> positionMs - (nowWall - atMs) }
 
             // 半音格线：每个八度的 C 一道（对齐参考项目）
             var c = ((lo + 11) / 12) * 12
             while (c <= lo + span) {
-                val y = yOf(c.toFloat())
+                val y = yOf(c)
                 drawLine(
-                    color = Color.White.copy(alpha = 0.08f),
+                    color = onSurface.copy(alpha = 0.07f),
                     start = Offset(0f, y),
                     end = Offset(w, y),
                     strokeWidth = 1.dp.toPx()
@@ -716,38 +748,68 @@ private fun PitchLane(
                 c += 12
             }
 
-            // 话筒轨迹按时间落到横轴上；唱准段染主色，其余画 tertiary 轨迹
-            val now = SystemClock.elapsedRealtime()
+            // 参考音横条：播放头左侧（已过）暗、右侧（待唱）亮。
+            // 实时提取只能拿到已过部分，所以「已过」这档给足对比度，否则横条几乎看不见。
+            for (note in refNotes) {
+                val s = toSong(note.startAtMs)
+                val e = toSong(note.endAtMs)
+                if (e < start || s > end) continue
+                val y = yOf(note.midi + keyShift.toFloat()) - bar / 2
+                val x0 = xOf(s)
+                val x1 = xOf(e)
+                if (x0 < playhead) {
+                    val past = minOf(x1, playhead) - x0
+                    if (past > 0f) drawRoundRect(
+                        color = onSurface.copy(alpha = 0.30f),
+                        topLeft = Offset(x0, y),
+                        size = Size(past, bar),
+                        cornerRadius = radius
+                    )
+                }
+                if (x1 > playhead) {
+                    val from = maxOf(x0, playhead)
+                    val future = x1 - from
+                    if (future > 0f) drawRoundRect(
+                        color = onSurface.copy(alpha = 0.45f),
+                        topLeft = Offset(from, y),
+                        size = Size(future, bar),
+                        cornerRadius = radius
+                    )
+                }
+            }
+
+            // 话筒轨迹：只有与参考音相差 ±35 音分才染主色，并画在参考音横条上
             val path = Path()
             var pen = false
             var lastTime = Long.MIN_VALUE
             var currentY: Float? = null
-            val bar = 6.dp.toPx()
             for (i in trail.indices) {
                 val m = trail[i]
                 if (m.isNaN()) {
                     pen = false
                     continue
                 }
-                // 采样时刻 → 歌曲时间；无时间戳时按 64ms 帧距回退
-                val ts = if (i < times.size) {
-                    positionMs - (now - times[i])
+                val at = if (i < times.size) {
+                    times[i]
                 } else {
-                    positionMs - (trail.size - 1 - i) * 64L
+                    nowWall - (trail.size - 1 - i) * 64L
                 }
+                val ts = toSong(at) - MIC_LATENCY_MS
                 if (ts < start || ts > positionMs) {
                     pen = false
                     continue
                 }
-                val folded = foldOctave(m, centerMidi)
+                val ref = referenceNoteAt(refNotes, at - MIC_LATENCY_MS)
+                val target = ref?.let { it.pitch + keyShift } ?: (lo + span / 2f)
+                val folded = foldOctave(m, target)
                 val x = xOf(ts)
                 val y = yOf(folded)
-                val nearest = folded.roundToInt()
-                if (abs(folded - nearest) * 100f <= 35f) {
+                if (ref != null && abs(folded - target) * 100f <= TOLERANCE_CENTS) {
+                    val ry = yOf(ref.midi + keyShift.toFloat()) - bar / 2
                     drawRect(
                         color = primary,
-                        topLeft = Offset(x, y - bar / 2),
-                        size = Size((xOf(ts + 64) - x).coerceAtLeast(2.dp.toPx()), bar)
+                        topLeft = Offset(x, ry),
+                        size = Size((xOf(ts + HIT_BAR_MS) - x).coerceAtLeast(2.dp.toPx()), bar)
                     )
                 }
                 if (pen && ts - lastTime <= 120) path.lineTo(x, y) else path.moveTo(x, y)
@@ -762,7 +824,7 @@ private fun PitchLane(
             )
             // 播放头与当前音高圆点
             drawLine(
-                color = Color.White.copy(alpha = 0.5f),
+                color = onSurface.copy(alpha = 0.5f),
                 start = Offset(playhead, 0f),
                 end = Offset(playhead, h),
                 strokeWidth = 1.dp.toPx()
@@ -793,6 +855,25 @@ private fun ScoreRing(score: Int, running: Boolean) {
                 fontWeight = FontWeight.Bold
             )
         }
+    }
+}
+
+/** 单行小指标（评分条内用，比 ScoreMetric 更省高度）。 */
+@Composable
+private fun CompactScore(value: String, label: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text = value,
+            color = Color.White,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Bold
+        )
+        Spacer(Modifier.width(3.dp))
+        Text(
+            text = label,
+            color = Color.White.copy(alpha = 0.55f),
+            style = MaterialTheme.typography.labelSmall
+        )
     }
 }
 

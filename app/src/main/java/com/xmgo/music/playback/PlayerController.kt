@@ -130,6 +130,8 @@ class PlayerController(
                         _karaoke.value = _karaoke.value.copy(keyShift = 0)
                         applyPlaybackParams()
                     }
+                    // 换歌后旧的参考音音符作废
+                    ReferencePitchTracker.reset()
                     ArtworkSeed.extract(context, item.mediaMetadata.artworkUri)
                     scope.launch { recordRecent(item) }
                     // 歌词预取防抖：每次 transition 都预取会让连按下一首时
@@ -485,6 +487,7 @@ class PlayerController(
 
     fun seekTo(positionMs: Long) {
         controller?.seekTo(positionMs)
+        ReferencePitchTracker.reset()
         syncFromPlayer()
         persist()
     }
@@ -494,6 +497,7 @@ class PlayerController(
         val c = controller ?: return
         if (index !in 0 until c.mediaItemCount) return
         c.seekToDefaultPosition(index)
+        ReferencePitchTracker.reset()
         c.play()
         syncFromPlayer()
         persist()
@@ -586,6 +590,8 @@ class PlayerController(
     fun setKaraokeKey(semitones: Int) {
         val value = semitones.coerceIn(-KaraokeRuntime.KEY_RANGE, KaraokeRuntime.KEY_RANGE)
         _karaoke.value = _karaoke.value.copy(keyShift = value)
+        // 参考音按原调缓存，升降调后旧音符失效
+        ReferencePitchTracker.reset()
         applyPlaybackParams()
     }
 
